@@ -216,6 +216,8 @@ class VictoriousWebViewClient(
             handler.cancel()
             return
         }
+        // This install's own inspection certificates, only while the local proxy is running.
+        if (com.victorious.browser.inspect.InspectionSslHandler.tryProceed(handler, error)) return
         super.onReceivedSslError(view, handler, error)
     }
 

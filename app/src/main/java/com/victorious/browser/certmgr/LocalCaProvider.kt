@@ -7,35 +7,33 @@ import java.security.KeyStore
 import java.security.cert.X509Certificate
 
 /**
- * Resolves the ACTIVE local inspection CA for both the inspection proxy and the
+ * Victorious Framework: this install's local inspection CA, for the proxy and the
  * cert-management screen.
  *
- * Preference order:
- *  1. A regenerated root persisted at filesDir/certmgr/regen_ca.p12 (if present).
- *  2. The pre-baked root in assets/inspect_ca.p12.
- *
- * Password matches the baked store ("inspect") so the regenerate flow reuses the
- * same KeyStore conventions and the proxy loads either transparently.
+ * Each install generates its own root on first use and keeps it in app-private storage at
+ * filesDir/certmgr/regen_ca.p12 (the same file a "Regenerate" used to write, so a root someone
+ * already regenerated keeps working). There is no baked-in fallback: the old shared root, whose
+ * private key shipped in every APK, is gone and nothing trusts it. Where this root's leaf
+ * certificates are accepted is decided in [com.victorious.browser.inspect.InspectionTrust].
  */
 object LocalCaProvider {
 
+    /** Keystore password. The file is app-private (no backup), so this only satisfies PKCS12. */
     val PASSWORD: CharArray get() = "inspect".toCharArray()
-    private const val REGEN_DIR = "certmgr"
-    private const val REGEN_FILE = "regen_ca.p12"
+    private const val DIR = "certmgr"
+    private const val FILE = "regen_ca.p12"
 
-    private fun regenFile(context: Context): File =
-        File(File(context.filesDir, REGEN_DIR), REGEN_FILE)
+    private fun rootFile(context: Context): File = File(File(context.filesDir, DIR), FILE)
 
-    fun hasRegenerated(context: Context): Boolean = regenFile(context).exists()
+    /** True once this install has generated its root. */
+    fun hasRoot(context: Context): Boolean = rootFile(context).exists()
 
-    /** Load the active CA authority (regenerated root preferred). */
+    /** Load this install's CA, generating it first if it does not exist yet. */
+    @Synchronized
     fun loadAuthority(context: Context): LocalCertificateAuthority {
-        val f = regenFile(context)
-        return if (f.exists()) {
-            LocalCertificateAuthority.loadFromStream(f.inputStream(), PASSWORD)
-        } else {
-            LocalCertificateAuthority.load(context, PASSWORD)
-        }
+        val f = rootFile(context)
+        if (!f.exists()) persistRegenerated(context)
+        return f.inputStream().use { LocalCertificateAuthority.loadFromStream(it, PASSWORD) }
     }
 
     /** The active root certificate (for export / fingerprinting). */
@@ -46,18 +44,21 @@ object LocalCaProvider {
     fun activeRootDer(context: Context): ByteArray = activeRootCert(context).encoded
 
     /**
-     * Persist a freshly generated root, replacing any previous regenerated root.
-     * Returns the new root certificate. INVALIDATES previously exported CA.
+     * Generate and persist a new root, replacing the current one. Returns the new root
+     * certificate. Copies exported earlier stop working; takes effect on the next proxy start.
      */
+    @Synchronized
     fun persistRegenerated(context: Context): X509Certificate {
         val material = CaGenerator.generateRoot()
         val ks: KeyStore = CaGenerator.toKeyStore(material, PASSWORD)
-        val f = regenFile(context)
+        val f = rootFile(context)
         f.parentFile?.mkdirs()
-        f.outputStream().use { ks.store(it, PASSWORD) }
+        val tmp = File(f.parentFile, "$FILE.tmp")
+        tmp.outputStream().use { ks.store(it, PASSWORD) }
+        if (!tmp.renameTo(f)) {
+            tmp.delete()
+            error("could not save the new inspection root")
+        }
         return material.certificate
     }
-
-    /** Delete the regenerated root, reverting to the baked-in asset root. */
-    fun revertToBaked(context: Context): Boolean = regenFile(context).delete()
 }

@@ -165,7 +165,11 @@ object ReplayClient {
                 Proxy.Type.HTTP,
                 InetSocketAddress("127.0.0.1", LocalProxyService.port),
             )
-            return u.openConnection(proxy) as HttpURLConnection
+            val conn = u.openConnection(proxy) as HttpURLConnection
+            // HTTPS through the proxy is signed by this install's root; trust it here only.
+            val factory = LocalProxyService.proxiedSocketFactory()
+            if (factory != null && conn is javax.net.ssl.HttpsURLConnection) conn.sslSocketFactory = factory
+            return conn
         }
         return u.openConnection() as HttpURLConnection
     }

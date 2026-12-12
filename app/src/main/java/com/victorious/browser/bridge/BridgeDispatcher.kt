@@ -511,13 +511,10 @@ class BridgeDispatcher(private val context: Context) {
 
     private fun proxyStatus(req: BridgeRequest): BridgeResponse {
         val running = LocalProxyService.isRunning.value
-        // network_security_config's trust-anchor is a compiled resource (@raw/inspect_root)
-        // pinned to the ORIGINAL baked-in root; it cannot be swapped at runtime. Once the
-        // user regenerates the inspection root (LocalCaProvider.persistRegenerated), the
-        // proxy signs leaf certs with the new root but the WebView still only trusts the
-        // old one, so interception is effectively broken until "Revert to baked". Report
-        // that honestly instead of a hardcoded true the caller would otherwise trust blindly.
-        val caInstalled = !com.victorious.browser.certmgr.LocalCaProvider.hasRegenerated(context)
+        // The WebView accepts the running proxy's leaf certificates through
+        // InspectionSslHandler (no static trust anchor), so interception works whenever the
+        // proxy is running with a root. Kept for bridge compatibility.
+        val caInstalled = running && LocalProxyService.activeRoot != null
         val result = JSONObject()
             .put("running", running)
             .put("port", LocalProxyService.port)

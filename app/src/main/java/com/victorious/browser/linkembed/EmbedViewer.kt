@@ -256,6 +256,11 @@ private fun SandboxedWebView(
                         if (scheme != "http" && scheme != "https" && scheme != "about" && scheme != "data" && scheme != "blob") return empty(403)
                         return null
                     }
+                    override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+                        // Accept only this install's inspection certificates while the proxy runs.
+                        if (com.victorious.browser.inspect.InspectionSslHandler.tryProceed(handler, error)) return
+                        super.onReceivedSslError(view, handler, error)
+                    }
                 }
                 loadDataWithBaseURL(EmbedViewerHtml.BASE_URL, document, "text/html", "utf-8", null)
                 webView = this

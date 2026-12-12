@@ -36,7 +36,10 @@ object LinkPreviewEnvironment {
         val strip = privacy.stripParams.value
         val https = privacy.forceHttps.value
         val fetcher = BoundedFetcher(
-            transport = UrlConnectionTransport(proxy),
+            transport = UrlConnectionTransport(
+                proxy,
+                sslSocketFactory = if (proxy != null) LocalProxyService.proxiedSocketFactory() else null,
+            ),
             rewrite = { url -> PrivacyNav.rewrite(url, stripTracking = strip, forceHttps = https).url },
         )
         val headers = mapOf("User-Agent" to USER_AGENT) + Gpc.headers(privacy.gpc.value)
