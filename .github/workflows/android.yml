@@ -24,3 +24,6 @@ jobs:
 
       - name: Assemble debug
         run: ./gradlew assembleDebug --no-daemon
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon

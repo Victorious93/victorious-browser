@@ -165,10 +165,15 @@ class UrlConnectionTransport(
     private val proxy: Proxy? = null,
     private val connectTimeoutMs: Int = 8_000,
     private val readTimeoutMs: Int = 10_000,
+    /** For HTTPS through the local inspection proxy: trusts this install's root as well. */
+    private val sslSocketFactory: javax.net.ssl.SSLSocketFactory? = null,
 ) : HttpTransport {
     override fun execute(url: String, headers: Map<String, String>): TransportResponse {
         val u = URL(url)
         val conn = (if (proxy != null) u.openConnection(proxy) else u.openConnection()) as HttpURLConnection
+        if (sslSocketFactory != null && conn is javax.net.ssl.HttpsURLConnection) {
+            conn.sslSocketFactory = sslSocketFactory
+        }
         conn.instanceFollowRedirects = false
         conn.useCaches = false
         conn.connectTimeout = connectTimeoutMs

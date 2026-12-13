@@ -44,6 +44,16 @@ object LocalProxyService {
 
     val port: Int get() = boundPort
 
+    /** Root signing the proxy's leaf certificates while it runs; null when stopped. */
+    val activeRoot: java.security.cert.X509Certificate? get() = if (running.get()) ca?.rootCert else null
+
+    /**
+     * Socket factory for the app's own HTTPS calls routed through the proxy: system CAs plus
+     * this install's root (see [InspectionTrust]). Null when the proxy is stopped.
+     */
+    fun proxiedSocketFactory(): javax.net.ssl.SSLSocketFactory? =
+        activeRoot?.let { InspectionTrust.socketFactory(it) }
+
     /**
      * Start the localhost proxy and (if supported) route this app's WebView
      * through it via [ProxyController]. Returns true on success.
@@ -55,9 +65,9 @@ object LocalProxyService {
     fun start(context: Context, preferredPort: Int = DEFAULT_PORT): Boolean {
         if (running.get()) return true
         return try {
-            // Root is pre-baked in assets/inspect_ca.p12; public half is in
-            // res/raw/inspect_root.pem and trusted only by this app via
-            // network_security_config (no system-wide install).
+            // Each install has its own root (LocalCaProvider). Nothing trusts it statically:
+            // WebViews accept its leaf certificates through InspectionSslHandler, and the
+            // app's proxied HTTP calls through proxiedSocketFactory(), only while running.
             // Apply any persisted upstream chain before bootstrap (off by default).
             UpstreamChain.set(NetIdSettings.get(context).upstream.value)
             val authority = com.victorious.browser.certmgr.LocalCaProvider.loadAuthority(context)
@@ -100,6 +110,7 @@ object LocalProxyService {
             Log.w(TAG, "Error stopping proxy", t)
         }
         server = null
+        ca = null
         running.set(false)
         _isRunning.value = false
         clearWebViewProxy()
