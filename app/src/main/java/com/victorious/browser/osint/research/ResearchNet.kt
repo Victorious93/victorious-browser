@@ -34,7 +34,10 @@ class ResearchNet(private val context: Context) {
         } else null
         val strip = privacy.stripParams.value
         return BoundedFetcher(
-            transport = UrlConnectionTransport(proxy),
+            transport = UrlConnectionTransport(
+                proxy,
+                sslSocketFactory = if (proxy != null) LocalProxyService.proxiedSocketFactory() else null,
+            ),
             limits = FetchLimits(maxRedirects = 5, maxBytes = maxBytes, totalTimeoutMs = timeoutMs),
             // Force-HTTPS is not applied here: every endpoint we call is already https.
             rewrite = { url -> PrivacyNav.rewrite(url, stripTracking = strip, forceHttps = false).url },

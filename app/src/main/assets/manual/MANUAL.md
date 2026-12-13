@@ -109,8 +109,9 @@ shared profile (no isolation, no crash). This is the least device-verified featu
 
 **What it does.** On-device HTTP(S) inspection of this app's own WebView traffic —
 a localhost socket proxy (LittleProxy on `127.0.0.1`, default port 8888), **not**
-an Android VpnService. A BouncyCastle local root CA mints per-host leaf certs,
-trusted only inside this app.
+an Android VpnService. A BouncyCastle local root CA mints per-host leaf certs.
+Each install generates its own root on first use; this app accepts its leaf certs
+only while the proxy is running and only for the host each one names.
 
 **How to use.** Open **Network** from the launcher or browser chrome. Toggle the
 inspection proxy and intercept on. Browse; the history lists method, URL, host,
@@ -307,8 +308,10 @@ use the guided install for your own device; regenerate only when needed.
 
 **Safety.** Only the **public** certificate is ever exported — never the private
 key. Android cannot silently install a user CA, and modern apps do not trust
-user-installed CAs; this browser trusts the local root for its OWN WebView only.
-Regenerating invalidates any previously exported/installed CA.
+user-installed CAs. The root is unique to this install (no shared key ships in the
+app), and this browser accepts it for its own traffic only while the proxy runs.
+Regenerating takes effect on the next proxy start and invalidates any previously
+exported/installed copy.
 
 ## Evidence
 
