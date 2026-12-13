@@ -21,10 +21,9 @@ import java.util.Date
 /**
  * Generates a fresh self-signed local inspection root (CA) with BouncyCastle.
  *
- * Pure JVM — no Android Context. Used by the "regenerate CA" flow. Producing a
- * new root here INVALIDATES any CA cert the user previously exported/installed:
- * leaf certs signed by the old root will no longer chain to the installed trust
- * anchor. Callers must warn the user before persisting a regenerated root.
+ * Pure JVM — no Android Context. Used for this install's first root and by the
+ * "regenerate CA" flow. A new root INVALIDATES any copy the user previously
+ * exported/installed elsewhere. Callers must warn the user before regenerating.
  */
 object CaGenerator {
 
