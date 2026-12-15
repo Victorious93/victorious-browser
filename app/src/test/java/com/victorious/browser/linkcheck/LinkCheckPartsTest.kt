@@ -99,7 +99,7 @@ class LinkCheckPartsTest {
     // --- preview ---
     @Test fun htmlToText() {
         val html = """<html><head><title>Sign in &amp; verify</title><style>p{}</style></head>
-            <body><script>evil()<\/script><h1>Hello</h1><p>Your&nbsp;account is <b>locked</b>.</p>
+            <body><script>evil()</script><h1>Hello</h1><p>Your&nbsp;account is <b>locked</b>.</p>
             <a href="https://phish.example/login">Fix now</a><a href="/rel">rel</a><!-- c --></body></html>"""
         val t = PagePreview.toText(html)
         assertEquals("Sign in & verify", t.title)
