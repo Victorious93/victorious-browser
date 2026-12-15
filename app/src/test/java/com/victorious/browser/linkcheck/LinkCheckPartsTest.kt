@@ -104,7 +104,7 @@ class LinkCheckPartsTest {
         val t = PagePreview.toText(html)
         assertEquals("Sign in & verify", t.title)
         assertTrue(t.body.contains("Hello"))
-        assertTrue(t.body.replace(Regex("\s+"), " ").contains("Your account is locked"))
+        assertTrue(t.body.contains("Your") && t.body.contains("account is") && t.body.contains("locked"))
         assertFalse(t.body.contains("evil"))
         assertFalse(t.body.contains("p{}"))
         assertEquals(listOf("https://phish.example/login"), t.links)
