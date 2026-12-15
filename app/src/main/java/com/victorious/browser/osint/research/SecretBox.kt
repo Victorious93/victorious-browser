@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * User-entered API keys (e.g. Have I Been Pwned), encrypted with an AES-256-GCM key
+ * User-entered API keys (Have I Been Pwned, VirusTotal, URLhaus, Google Safe Browsing), encrypted with an AES-256-GCM key
  * that lives in the Android Keystore and never leaves it. Ciphertext is kept in
  * app-private SharedPreferences. No API keys ship with the app.
  */
@@ -52,5 +52,8 @@ class SecretBox(context: Context) {
     companion object {
         private const val ALIAS = "victorious_research_secrets"
         const val HIBP = "hibp_api_key"
+        const val VIRUSTOTAL = "virustotal_api_key"
+        const val URLHAUS = "urlhaus_auth_key"
+        const val SAFE_BROWSING = "google_safe_browsing_api_key"
     }
 }

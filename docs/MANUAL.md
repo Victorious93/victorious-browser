@@ -53,7 +53,7 @@ export JSON, JWT decode-not-verify), **Web storage** (localStorage / sessionStor
 for the current origin, with the same JWT decode), **Console** (WebView
 `console.*` + main-frame load errors), **Clear site data** (cookies + web storage
 for this origin only), Anti-Phish, Inject (one-off JS or raw HTML), URL tools
-(encode/decode, query view, shortener, URLhaus / VirusTotal with your own keys),
+(encode/decode, query view, shortener, URLhaus / VirusTotal with your own keys, stored encrypted),
 Screenshot → evidence, Certificate info, per-site Extensions toggle, Extensions,
 User scripts and Fleet panels. History (max 500 entries) and bookmarks are stored
 on the device and can be searched and deleted. Downloads go through Android's
@@ -326,6 +326,70 @@ chrome to capture the current page into the active case. Export the case when do
 **Safety.** Exchanges are secret-stripped (no cookies/auth/proxy-creds/tokens/
 certs). Screenshots draw this app's own WebView to a bitmap — no MediaProjection,
 no camera permission.
+
+## Check link (URL checker)
+
+**What it does.** Shows where a link really goes before you open it, and gives one plain
+verdict: **Looks safe**, **Caution** or **Dangerous**, with the reasons listed.
+
+**Where to find it.**
+
+- **Fleet tools → Check link** (also a quick chip on the new-tab page).
+- **⋮ menu → Check this link** checks the page you are on.
+- **Long-press a link → Check link.**
+- **Share from any app → Check link.** This is a second entry in Android's share sheet. It
+  takes the first link in the shared text (defanged `hxxp://evil[.]com` links and bare
+  `bit.ly/abc` links work too). It only handles shared text; it is never offered as a
+  browser or for opening links, so normal browsing is unchanged.
+
+**Offline checks (run at once, nothing leaves the phone).** Fake addresses before an `@`
+(`https://paypal.com@evil.example`), raw and disguised IP addresses (`3232235521`,
+`0xC0A80001`), punycode and lookalike letters (the real ASCII name is always shown next to
+how it looks), mixed alphabets, typosquats of known brands (the Anti-Phish known-good list),
+suspicious endings, deep or odd host names, unusual ports, very long or %-scrambled links,
+backslash tricks, links that forward to another site through a `url=`-style parameter,
+risky downloads (.apk, .exe and similar), local/private addresses, and script or `data:`
+links. Common shorteners are recognized so you know to expand them.
+
+**Online checks (only when you tap Run online checks).** The screen lists every service a
+check will contact before you tap. Nothing else leaves the phone.
+
+- **Expand the link.** Redirects are followed one hop at a time with HEAD (GET only when a
+  server refuses HEAD, or to spot a page-level meta-refresh redirect; at most 64 KB is read).
+  No page is rendered, no scripts run, no cookies are sent. Up to 10 redirects and 20 seconds.
+  A public link that redirects into a private or local address is not followed. You get the
+  full chain and the final address.
+- **Certificate.** Issuer, validity dates, whether it matches the site, self-signed, and
+  whether Android trusts it. Read with a one-off connection that changes nothing global and
+  does not touch the inspection proxy's trust. It connects directly, so you see the site's
+  real certificate.
+- **Domain and server.** Domain age and registrar (RDAP via rdap.org), DNS records and server
+  IP (Cloudflare DNS-over-HTTPS), and the country the IP block is registered to (RDAP). That
+  country is the registry's, not always where the server physically sits.
+- **Reputation.** PhishTank (free, no key; can be turned off). URLhaus, Google Safe Browsing
+  and VirusTotal run only if you add your own free key under **Settings**. Keys are stored
+  encrypted (Android Keystore), like the Have I Been Pwned key, and sent only to their own
+  service. VirusTotal submits the link to VirusTotal. "Not listed" only means a list doesn't
+  know the link yet.
+- **Headers.** A security-header checklist (HSTS, CSP, clickjacking protection,
+  X-Content-Type-Options, Referrer-Policy, Permissions-Policy, COOP), version leaks, cookie
+  flags, and detected tech (best guesses).
+
+When the inspection proxy is on, the online lookups go through it and show in proxy history
+(the certificate read still connects directly).
+
+**Preview (optional, off by default).** **Text only** shows the final page's words and links.
+**Static view** shows the downloaded page in a locked-down viewer: JavaScript off, every
+network and file request blocked (no images, scripts or cookies), no storage, links disabled.
+It downloads the page once (up to 512 KB) and contacts only that site.
+
+**History.** Checks are saved on this phone only (up to 200). Delete one with the bin icon or
+**Clear all**. Checks started from a private tab are never saved. **Share report** sends a
+plain summary with the links defanged so they can't be tapped by accident.
+
+**Limits.** [Certain] The verdict is a guide, not a guarantee. A brand-new scam can look
+clean, and a safe site can trip a rule. [Certain] This feature has unit tests but has not been
+tried on a real device yet.
 
 ## Anti-Phish (Defensive)
 

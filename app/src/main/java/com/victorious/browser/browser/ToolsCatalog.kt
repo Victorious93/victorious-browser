@@ -26,6 +26,7 @@ object ToolsCatalog {
             listOf(
                 Tool("network", "Proxy / HTTP history", "Intercept, repeater, history"),
                 Tool("recon", "Recon workbench", "Encoders, hashes, URL tools"),
+                Tool("linkcheck", "Check link", "See where a link goes before you open it"),
                 Tool("research", "Deep Research", "OSINT: dorks, phone, email, user, image"),
                 Tool("osint", "OSINT", "Sources, dorks, fingerprints"),
                 Tool("antiphish", "Anti-Phish", "Warnings & reports"),
@@ -63,7 +64,7 @@ object ToolsCatalog {
     val allIds: List<String> = groups.flatMap { g -> g.tools.map { it.id } }
 
     /** Quick-access chip ids shown on the new-tab page and in the toolbar drawer header. */
-    val quickIds: List<String> = listOf("panels", "network", "recon", "osint", "scanner", "msf", "wireguard", "headscale", "antiphish", "help")
+    val quickIds: List<String> = listOf("panels", "network", "recon", "linkcheck", "osint", "scanner", "msf", "wireguard", "headscale", "antiphish", "help")
 
     fun find(id: String): Tool? = groups.asSequence().flatMap { it.tools.asSequence() }.firstOrNull { it.id == id }
 }
