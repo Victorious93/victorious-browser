@@ -1,7 +1,5 @@
 package com.victorious.browser.linkcheck
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -10,53 +8,78 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Redirect tracing against a real local HTTP server (JDK HttpServer) with the real transport. */
+/** Redirect tracing against a real local HTTP server (plain sockets) with the real transport. */
 class RedirectTracerTest {
-    private lateinit var server: HttpServer
+    private lateinit var server: ServerSocket
     private lateinit var base: String
     private val seen = CopyOnWriteArrayList<String>()
+    @Volatile private var running = true
 
-    private fun reply(ex: HttpExchange, code: Int, headers: Map<String, String> = emptyMap(), body: String = "") {
-        headers.forEach { (k, v) -> ex.responseHeaders.add(k, v) }
+    private fun reply(out: java.io.OutputStream, method: String, code: Int, headers: Map<String, String> = emptyMap(), body: String = "") {
         val bytes = body.toByteArray()
-        if (ex.requestMethod == "HEAD" || bytes.isEmpty()) {
-            ex.sendResponseHeaders(code, -1)
-        } else {
-            ex.sendResponseHeaders(code, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
+        val sb = StringBuilder("HTTP/1.1 $code X\r\n")
+        headers.forEach { (k, v) -> sb.append(k).append(": ").append(v).append("\r\n") }
+        sb.append("Content-Length: ").append(bytes.size).append("\r\nConnection: close\r\n\r\n")
+        out.write(sb.toString().toByteArray())
+        if (method != "HEAD") out.write(bytes)
+        out.flush()
+    }
+
+    private fun handle(method: String, path: String, cookie: String?, out: java.io.OutputStream) {
+        seen += method + " " + path + " cookie=" + (cookie ?: "none")
+        fun redirect(code: Int, loc: String) = reply(out, method, code, mapOf("Location" to loc))
+        when (path.substringBefore('?')) {
+            "/short" -> redirect(301, "/hop2")
+            "/hop2" -> redirect(302, "$base/final?x=1")
+            "/final" -> reply(out, method, 200, mapOf("Content-Type" to "text/plain", "X-Frame-Options" to "DENY"), "done")
+            "/nohead" -> if (method == "HEAD") reply(out, method, 405) else redirect(302, "/final")
+            "/meta" -> reply(out, method, 200, mapOf("Content-Type" to "text/html"),
+                "<html><head><meta http-equiv=\"refresh\" content=\"0; url=/final\"></head><body>bye</body></html>")
+            "/loopA" -> redirect(302, "/loopB")
+            "/loopB" -> redirect(302, "/loopA")
+            "/js" -> redirect(302, "javascript:alert(1)")
+            else -> {
+                val m = Regex("/chain/(\\d+)").find(path)
+                if (m != null) redirect(302, "/chain/" + (m.groupValues[1].toInt() + 1)) else reply(out, method, 404)
+            }
         }
-        ex.close()
     }
 
     @Before fun start() {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { ex ->
-            seen += ex.requestMethod + " " + ex.requestURI.path + " cookie=" + (ex.requestHeaders.getFirst("Cookie") ?: "none")
-            when (ex.requestURI.path) {
-                "/short" -> reply(ex, 301, mapOf("Location" to "/hop2"))
-                "/hop2" -> reply(ex, 302, mapOf("Location" to "$base/final?x=1"))
-                "/final" -> reply(ex, 200, mapOf("Content-Type" to "text/plain", "X-Frame-Options" to "DENY"), "done")
-                "/nohead" -> if (ex.requestMethod == "HEAD") reply(ex, 405) else reply(ex, 302, mapOf("Location" to "/final"))
-                "/meta" -> reply(ex, 200, mapOf("Content-Type" to "text/html"),
-                    "<html><head><meta http-equiv=\"refresh\" content=\"0; url=/final\"></head><body>bye</body></html>")
-                "/loopA" -> reply(ex, 302, mapOf("Location" to "/loopB"))
-                "/loopB" -> reply(ex, 302, mapOf("Location" to "/loopA"))
-                "/js" -> reply(ex, 302, mapOf("Location" to "javascript:alert(1)"))
-                else -> {
-                    val m = Regex("/chain/(\\d+)").find(ex.requestURI.path)
-                    if (m != null) reply(ex, 302, mapOf("Location" to "/chain/" + (m.groupValues[1].toInt() + 1)))
-                    else reply(ex, 404)
-                }
+        server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        base = "http://127.0.0.1:" + server.localPort
+        Thread {
+            while (running) {
+                val s = try { server.accept() } catch (_: IOException) { break }
+                Thread {
+                    s.use { sock ->
+                        try {
+                            val rd = sock.getInputStream().bufferedReader()
+                            val line = rd.readLine() ?: return@use
+                            val parts = line.split(' ')
+                            var cookie: String? = null
+                            while (true) {
+                                val h = rd.readLine() ?: break
+                                if (h.isEmpty()) break
+                                if (h.startsWith("Cookie:", true)) cookie = h.substringAfter(':').trim()
+                            }
+                            handle(parts[0], parts[1], cookie, sock.getOutputStream())
+                        } catch (_: IOException) {
+                        }
+                    }
+                }.start()
             }
-        }
-        server.start()
-        base = "http://127.0.0.1:" + server.address.port
+        }.start()
     }
 
-    @After fun stop() = server.stop(0)
+    @After fun stop() {
+        running = false
+        server.close()
+    }
 
     private fun tracer(maxHops: Int = 10) = RedirectTracer(UrlConnectionHopTransport(), RedirectTracer.Limits(maxHops = maxHops))
 
@@ -103,9 +126,9 @@ class RedirectTracerTest {
     }
 
     @Test fun reportsConnectionFailure() {
-        val dead = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        val port = dead.address.port
-        dead.stop(0)
+        val dead = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val port = dead.localPort
+        dead.close()
         val t = tracer().trace("http://127.0.0.1:$port/")
         assertTrue(t.stopReason!!.contains("could not connect"))
     }
