@@ -339,6 +339,7 @@ internal fun LinkMenuDialog(
     onDownload: () -> Unit,
     onPreview: (() -> Unit)? = null,
     onReverseImage: (() -> Unit)? = null,
+    onCheckLink: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -359,6 +360,7 @@ internal fun LinkMenuDialog(
                 item("Open in new tab", onOpenNewTab)
                 item("Open in background tab", onOpenBackground)
                 if (onPreview != null) item("Preview link · embed · recon", onPreview)
+                if (onCheckLink != null) item("Check link", onCheckLink)
                 item("Copy link", onCopy)
                 item("Share link", onShare)
                 item("Bookmark link", onBookmark)
