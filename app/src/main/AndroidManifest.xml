@@ -63,6 +63,23 @@
             </intent-filter>
         </activity>
 
+        <!-- "Check link" share target: a second entry in the Android share sheet that sends
+             the shared text to the link checker. ACTION_SEND text/plain only; it adds no
+             VIEW/BROWSABLE filter, so it never shows up as a browser or for opening links. -->
+        <activity-alias
+            android:name=".CheckLinkShareTarget"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/check_link_share_label"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Lite Apps: chrome-less single-panel host launched from pinned shortcuts.
              Not exported; each panel gets its own task (documentLaunchMode). -->
         <activity

@@ -22,6 +22,7 @@ Works on its own; fleet integration (droidcommand-AI) is optional
 - Tabs, address bar, history, bookmarks, downloads, find-in-page, custom search engine, Desktop site, reader mode, sandboxes, and link previews with a sandboxed viewer.
 - Sites just work: file uploads, fullscreen video with Picture-in-Picture, and `mailto` / `tel` / `sms` / `geo` (and related) link handling.
 - On-device intercepting proxy for this app's own WebView traffic (LittleProxy on localhost, local inspection CA): HTTP history, modify-and-replay, cookies, JWT decode, console, storage, and HAR export.
+- Check link: see where a link goes before you open it. Expands short links and redirect chains without loading the page, spots lookalike and disguised addresses offline, reads the certificate, domain age, DNS and free reputation lists (PhishTank; URLhaus, Google Safe Browsing and VirusTotal with your own keys), and gives one verdict: Looks safe, Caution or Dangerous. Works from the share sheet ("Check link"), long-press, the ⋮ menu, and Fleet tools. History stays on the phone.
 - Deep Research OSINT hub: dork composer, phone / email / username / domain-IP lookups, reverse image search, and a case notebook. Public sources only.
 - Opt-in privacy protections, including Fire, Fireproof, and a Privacy Dashboard.
 - Mesh reachability: resolve and probe mesh-flagged fleet panels before opening them.

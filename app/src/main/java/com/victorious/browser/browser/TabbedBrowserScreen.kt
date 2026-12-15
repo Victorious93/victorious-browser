@@ -1125,6 +1125,10 @@ fun TabbedBrowserScreen(
                         item("Find in page") { showFind = true }
                         item("Share link") { shareUrl() }
                         item("Copy link") { copyUrl() }
+                        item("Check this link", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) {
+                            com.victorious.browser.linkcheck.LinkCheckHandoff.request(currentUrl(), activeTab?.incognito == true)
+                            onOpenTool?.invoke("linkcheck")
+                        }
                         item(if (desktopUa) "Desktop site: on" else "Desktop site: off") { applyDesktop(!desktopUa) }
                         item(if (readerOn) "Reader mode: on" else "Reader mode: off") { toggleReader() }
                         item(if (nightMode) "Night mode: on" else "Night mode: off") { nightSettings.setEnabled(!nightMode) }
@@ -1450,6 +1454,12 @@ fun TabbedBrowserScreen(
             },
             onCopy = { copyText(url) },
             onPreview = { previewUrl = url },
+            onCheckLink = onOpenTool?.let { open ->
+                {
+                    com.victorious.browser.linkcheck.LinkCheckHandoff.request(url, activeTab?.incognito == true)
+                    open("linkcheck")
+                }
+            },
             onShare = { shareText(url) },
             onBookmark = {
                 bookmarkStore.add(url, "")

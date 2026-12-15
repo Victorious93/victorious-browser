@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.collectLatest
 class MainActivity : ComponentActivity() {
     private val pendingOpenUrl = mutableStateOf<String?>(null)
     private val pendingPreviewUrls = mutableStateOf<List<String>?>(null)
+    private val pendingLinkCheck = mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
                     onPendingConsumed = { pendingOpenUrl.value = null },
                     pendingPreviewUrls = pendingPreviewUrls.value,
                     onPreviewConsumed = { pendingPreviewUrls.value = null },
+                    linkCheckSignal = pendingLinkCheck.value,
                 )
             }
         }
@@ -117,6 +119,21 @@ class MainActivity : ComponentActivity() {
      */
     private fun consumeSharedLink(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_SHARE_HANDLED, false)) return
+        // "Check link" share target (activity-alias): send the shared link to the checker
+        // instead of the preview sheet. Only ACTION_SEND text reaches this alias.
+        if (com.victorious.browser.linkcheck.LinkCheckShare.isCheckLinkShare(intent.component?.className, intent.action, intent.type)) {
+            intent.putExtra(EXTRA_SHARE_HANDLED, true)
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            val link = com.victorious.browser.linkcheck.LinkInput.extract(text, subject)
+            if (link == null) {
+                Toast.makeText(this, "No link found in the shared text", Toast.LENGTH_SHORT).show()
+            } else {
+                com.victorious.browser.linkcheck.LinkCheckHandoff.request(link)
+                pendingLinkCheck.value = pendingLinkCheck.value + 1
+            }
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val url = SharedLinks.fromView(intent.dataString) ?: return
@@ -167,6 +184,7 @@ internal sealed class AppDestination {
     data object Help : AppDestination()
     data object WireGuard : AppDestination()
     data object Headscale : AppDestination()
+    data object LinkCheck : AppDestination()
 }
 
 @Composable
@@ -175,6 +193,8 @@ fun VictoriousBrowserApp(
     onPendingConsumed: () -> Unit = {},
     pendingPreviewUrls: List<String>? = null,
     onPreviewConsumed: () -> Unit = {},
+    /** Bumped each time a link arrives through the "Check link" share target. */
+    linkCheckSignal: Int = 0,
 ) {
     val context = LocalContext.current
     // Browser-first: the tabbed browser is the start destination. Fleet tools open as
@@ -220,6 +240,9 @@ fun VictoriousBrowserApp(
         browserPreviewUrls = urls
         destination = AppDestination.Browser
         onPreviewConsumed()
+    }
+    LaunchedEffect(linkCheckSignal) {
+        if (linkCheckSignal > 0) openTool(AppDestination.LinkCheck)
     }
     LaunchedEffect(pendingOpenUrl) {
         val url = pendingOpenUrl ?: return@LaunchedEffect
@@ -401,6 +424,15 @@ fun VictoriousBrowserApp(
                 modifier = pad,
                 onBack = { backFromTool() },
             )
+            AppDestination.LinkCheck -> com.victorious.browser.linkcheck.LinkCheckScreen(
+                modifier = pad,
+                onBack = { backFromTool() },
+                onOpenUrl = { url -> openUrl(url) },
+                onOpenPrivate = { url ->
+                    tabStore.openTab(url, activate = true, incognito = true)
+                    destination = AppDestination.Browser
+                },
+            )
         }
         }
         }
@@ -432,6 +464,7 @@ internal fun toolDestination(id: String): AppDestination = when (id) {
     "help" -> AppDestination.Help
     "wireguard" -> AppDestination.WireGuard
     "headscale" -> AppDestination.Headscale
+    "linkcheck" -> AppDestination.LinkCheck
     else -> AppDestination.Browser
 }
 
