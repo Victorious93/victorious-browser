@@ -243,3 +243,18 @@ Public Suffix List (app/src/main/assets/psl/public_suffix_list.dat)
   (fetched from github.com/publicsuffix/list), licensed under the Mozilla Public
   License 2.0 (https://mozilla.org/MPL/2.0/). Used to find a host's registrable
   domain. The file keeps its original MPL notice at the top.
+
+-----------------------------------------------------------------------------
+Test-only dependencies (not bundled in the APK)
+  Robolectric (org.robolectric:robolectric) — MIT License
+    https://github.com/robolectric/robolectric
+  AndroidX Test core (androidx.test:core) — Apache License 2.0
+    https://www.apache.org/licenses/LICENSE-2.0
+  JUnit 4 (junit:junit) — Eclipse Public License 1.0
+  org.json (org.json:json) — JSON License (test classpath)
+  Used only by JVM unit tests (e.g. bridge/proxy Robolectric tests, ROADMAP B6).
+
+Test fixture app/src/test/resources/bridge/dca-debug-cert.der
+  Public signing certificate of the droidcommand-AI controller's debug key
+  (SHA-256 88:00:51:...:C8:4D, the pinned DEBUG controller cert). Contains no
+  private key. Used only to test CallerVerifier certificate pinning.
