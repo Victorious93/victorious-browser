@@ -40,6 +40,7 @@ fun FleetControlScreen(
     val settings = remember { BridgeSettings.get(context) }
     val enabled by settings.externalControlEnabled.collectAsState()
     val pendingImport by ConfigImportGate.pending.collectAsState()
+    val pendingPageAction by PageActionGate.pending.collectAsState()
 
     Column(
         modifier = modifier
@@ -111,6 +112,35 @@ fun FleetControlScreen(
             }
             Text(
                 "After Approve, the controller must resend the same requestId.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        pendingPageAction?.let { pending ->
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
+            Text("Pending page action", style = MaterialTheme.typography.titleSmall, color = NeonMagenta)
+            Text(
+                pending.summary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "op=${pending.op} · confirmId=${pending.confirmId}",
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Row {
+                TextButton(onClick = { PageActionGate.approve(pending.confirmId) }) {
+                    Text("Approve action", color = NeonCyan)
+                }
+                TextButton(onClick = { PageActionGate.reject(pending.confirmId) }) {
+                    Text("Reject")
+                }
+            }
+            Text(
+                "After Approve, the controller must retry with the returned confirmId.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

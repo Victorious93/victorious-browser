@@ -30,6 +30,14 @@ class BridgeDispatcher(private val context: Context) {
                 BridgeProtocol.OP_RECON_SUMMARY -> reconSummary(req)
                 BridgeProtocol.OP_PROXY_SET -> proxySet(req)
                 BridgeProtocol.OP_PROXY_STATUS -> proxyStatus(req)
+                BridgeProtocol.OP_TAB_LIST -> tabList(req)
+                BridgeProtocol.OP_PAGE_READ -> pageRead(req)
+                BridgeProtocol.OP_PAGE_NAVIGATE -> pageNavigate(req)
+                BridgeProtocol.OP_PAGE_SCROLL -> pageScroll(req)
+                BridgeProtocol.OP_PAGE_BACK -> pageBack(req)
+                BridgeProtocol.OP_PAGE_CLICK -> pageClick(req)
+                BridgeProtocol.OP_PAGE_TYPE -> pageType(req)
+                BridgeProtocol.OP_PAGE_SUBMIT -> pageSubmit(req)
                 else -> BridgeCodec.err(
                     req.id,
                     BridgeErrorCategory.INVALID_PARAMETERS,
@@ -78,6 +86,8 @@ class BridgeDispatcher(private val context: Context) {
             .put("node_id", settings.nodeId)
             .put("operations", CapabilitiesRegistry.toJson())
             .put("action_refs", JSONArray(BridgeProtocol.ALL_OPERATIONS))
+            .put("browser_operations", BridgeProtocol.browserOperationsJson())
+            .put("page_control_limits", BridgeProtocol.pageControlLimitsJson())
             .put("proxy_supported", true)
         return BridgeCodec.ok(env.requestId, result)
     }
@@ -395,6 +405,8 @@ class BridgeDispatcher(private val context: Context) {
             .put("node_id", settings.nodeId)
             .put("operations", JSONArray(BridgeProtocol.ALL_OPERATIONS))
             .put("v1_operations", CapabilitiesRegistry.toJson())
+            .put("browser_operations", BridgeProtocol.browserOperationsJson())
+            .put("page_control_limits", BridgeProtocol.pageControlLimitsJson())
             .put("proxy_supported", true)
         return BridgeCodec.ok(req.id, result)
     }
@@ -520,6 +532,418 @@ class BridgeDispatcher(private val context: Context) {
             .put("port", LocalProxyService.port)
             .put("ca_installed", caInstalled)
         return BridgeCodec.ok(req.id, result)
+    }
+
+    private fun tabList(req: BridgeRequest): BridgeResponse {
+        val limit = if (req.params.has("limit")) {
+            val raw = req.params.get("limit")
+            if (raw !is Number) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "limit must be integer")
+            }
+            val v = raw.toInt()
+            if (v <= 0) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "limit must be >= 1")
+            }
+            v.coerceAtMost(PageDomScripts.MAX_TABS)
+        } else {
+            PageDomScripts.MAX_TABS
+        }
+
+        val ctrl = BrowserPageBridge.controller
+        if (ctrl == null) {
+            return BridgeCodec.ok(
+                req.id,
+                JSONObject()
+                    .put("attached", false)
+                    .put("count", 0)
+                    .put("activeTabId", JSONObject.NULL)
+                    .put("tabs", JSONArray()),
+            )
+        }
+        val tabs = ctrl.listTabs(limit)
+        val activeId = ctrl.activeTabId()
+        val arr = JSONArray()
+        tabs.forEach { t ->
+            val obj = JSONObject()
+                .put("tabId", t.tabId)
+                .put("active", t.active)
+                .put("isPrivate", t.isPrivate)
+                .put("loading", t.loading)
+                .put("canGoBack", t.canGoBack)
+                .put("canGoForward", t.canGoForward)
+            if (t.isPrivate) {
+                obj.put("title", "")
+                    .put("url", "")
+                    .put("redacted", true)
+            } else {
+                obj.put("title", t.title.take(PageDomScripts.MAX_FIELD_CHARS))
+                    .put("url", t.url.take(PageDomScripts.MAX_URL_CHARS))
+                    .put("redacted", false)
+            }
+            arr.put(obj)
+        }
+        return BridgeCodec.ok(
+            req.id,
+            JSONObject()
+                .put("attached", true)
+                .put("count", tabs.size)
+                .put("activeTabId", activeId ?: JSONObject.NULL)
+                .put("tabs", arr),
+        )
+    }
+
+    private fun pageRead(req: BridgeRequest): BridgeResponse {
+        val maxChars = parseOptionalPositiveInt(req, "maxChars")?.let {
+            PageDomScripts.clampReadChars(it)
+        } ?: if (req.params.has("maxChars")) {
+            return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "maxChars must be positive integer")
+        } else {
+            PageDomScripts.DEFAULT_READ_CHARS
+        }
+
+        val maxElements = parseOptionalPositiveInt(req, "maxElements")?.let {
+            PageDomScripts.clampElements(it)
+        } ?: if (req.params.has("maxElements")) {
+            return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "maxElements must be positive integer")
+        } else {
+            PageDomScripts.DEFAULT_ELEMENTS
+        }
+
+        val (ctrl, tab, err) = resolveTargetTab(req, "read")
+        if (err != null) return err
+
+        return when (val out = ctrl!!.readPage(tab!!.tabId, maxChars, maxElements)) {
+            is PageOpOutcome.Ok -> BridgeCodec.ok(
+                req.id,
+                PageDomScripts.sanitizeReadPayload(tab.tabId, out.value, maxChars, maxElements),
+            )
+            is PageOpOutcome.Err -> BridgeCodec.err(req.id, out.category, out.message)
+        }
+    }
+
+    private fun pageNavigate(req: BridgeRequest): BridgeResponse {
+        val urlRaw = req.params.opt("url")
+        if (urlRaw !is String) {
+            return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "missing or invalid url")
+        }
+        val url = urlRaw.trim()
+        if (url.isEmpty() || url.length > PageDomScripts.MAX_URL_CHARS || !isValidHttpUrl(url)) {
+            return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "missing or invalid url")
+        }
+
+        val (ctrl, tab, err) = resolveTargetTab(req, "control")
+        if (err != null) return err
+
+        return when (val out = ctrl!!.navigate(tab!!.tabId, url)) {
+            is PageOpOutcome.Ok -> BridgeCodec.ok(req.id, out.value)
+            is PageOpOutcome.Err -> BridgeCodec.err(req.id, out.category, out.message)
+        }
+    }
+
+    private fun pageScroll(req: BridgeRequest): BridgeResponse {
+        val hasDir = req.params.has("direction")
+        val hasDelta = req.params.has("deltaY")
+        if (!hasDir && !hasDelta) {
+            return BridgeCodec.err(
+                req.id,
+                BridgeErrorCategory.INVALID_PARAMETERS,
+                "direction (up|down|top|bottom) or deltaY required",
+            )
+        }
+        val direction = if (hasDir) {
+            val raw = req.params.opt("direction") as? String
+            if (raw == null) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "direction must be string")
+            }
+            ScrollDirection.parse(raw)
+                ?: return BridgeCodec.err(
+                    req.id,
+                    BridgeErrorCategory.INVALID_PARAMETERS,
+                    "direction must be up|down|top|bottom",
+                )
+        } else null
+
+        val deltaY = if (hasDelta) {
+            val raw = req.params.opt("deltaY")
+            if (raw !is Number) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "deltaY must be integer")
+            }
+            val v = raw.toInt()
+            if (v < -PageDomScripts.MAX_SCROLL_DELTA_Y || v > PageDomScripts.MAX_SCROLL_DELTA_Y) {
+                return BridgeCodec.err(
+                    req.id,
+                    BridgeErrorCategory.INVALID_PARAMETERS,
+                    "deltaY must be between -${PageDomScripts.MAX_SCROLL_DELTA_Y} and ${PageDomScripts.MAX_SCROLL_DELTA_Y}",
+                )
+            }
+            v
+        } else null
+
+        val (ctrl, tab, err) = resolveTargetTab(req, "control")
+        if (err != null) return err
+
+        return when (val out = ctrl!!.scroll(tab!!.tabId, direction, deltaY)) {
+            is PageOpOutcome.Ok -> BridgeCodec.ok(
+                req.id,
+                JSONObject()
+                    .put("tabId", out.value.tabId)
+                    .put("scrolled", out.value.scrolled)
+                    .put("scrollY", out.value.scrollY),
+            )
+            is PageOpOutcome.Err -> BridgeCodec.err(req.id, out.category, out.message)
+        }
+    }
+
+    private fun pageBack(req: BridgeRequest): BridgeResponse {
+        val (ctrl, tab, err) = resolveTargetTab(req, "control")
+        if (err != null) return err
+
+        return when (val out = ctrl!!.goBack(tab!!.tabId)) {
+            is PageOpOutcome.Ok -> BridgeCodec.ok(
+                req.id,
+                JSONObject()
+                    .put("tabId", out.value.tabId)
+                    .put("navigatedBack", out.value.navigatedBack)
+                    .put("canGoBack", out.value.canGoBack),
+            )
+            is PageOpOutcome.Err -> BridgeCodec.err(req.id, out.category, out.message)
+        }
+    }
+
+    private fun pageClick(req: BridgeRequest): BridgeResponse {
+        val ref = parseRequiredRef(req) ?: return BridgeCodec.err(
+            req.id,
+            BridgeErrorCategory.INVALID_PARAMETERS,
+            "valid ref (el-<n>) required",
+        )
+        val (ctrl, tab, err) = resolveTargetTab(req, "control")
+        if (err != null) return err
+
+        val fingerprint = PageActionGate.computeFingerprint(
+            op = BridgeProtocol.OP_PAGE_CLICK,
+            tabId = tab!!.tabId,
+            ref = ref,
+        )
+        val summary = "Click element $ref on ${tab.url.ifBlank { tab.tabId }}"
+        enforcePageConfirmation(req, BridgeProtocol.OP_PAGE_CLICK, tab, summary, fingerprint)?.let { return it }
+
+        return when (val out = ctrl!!.click(tab.tabId, ref)) {
+            is PageOpOutcome.Ok -> BridgeCodec.ok(
+                req.id,
+                JSONObject()
+                    .put("tabId", out.value.tabId)
+                    .put("ref", out.value.ref)
+                    .put("clicked", true)
+                    .put("tag", out.value.tag)
+                    .put("label", out.value.label),
+            )
+            is PageOpOutcome.Err -> BridgeCodec.err(req.id, out.category, out.message)
+        }
+    }
+
+    private fun pageType(req: BridgeRequest): BridgeResponse {
+        val ref = parseRequiredRef(req) ?: return BridgeCodec.err(
+            req.id,
+            BridgeErrorCategory.INVALID_PARAMETERS,
+            "valid ref (el-<n>) required",
+        )
+        val textRaw = req.params.opt("text")
+        if (textRaw !is String) {
+            return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "text:string required")
+        }
+        if (textRaw.length > PageDomScripts.MAX_TYPE_CHARS) {
+            return BridgeCodec.err(
+                req.id,
+                BridgeErrorCategory.INVALID_PARAMETERS,
+                "text exceeds max ${PageDomScripts.MAX_TYPE_CHARS} chars",
+            )
+        }
+        val clear = if (req.params.has("clear")) {
+            val raw = req.params.opt("clear")
+            if (raw !is Boolean) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "clear must be bool")
+            }
+            raw
+        } else {
+            true
+        }
+
+        val (ctrl, tab, err) = resolveTargetTab(req, "control")
+        if (err != null) return err
+
+        val fingerprint = PageActionGate.computeFingerprint(
+            op = BridgeProtocol.OP_PAGE_TYPE,
+            tabId = tab!!.tabId,
+            ref = ref,
+            text = textRaw,
+            clear = clear,
+        )
+        val preview = textRaw.replace(Regex("\\s+"), " ").take(80)
+        val summary = "Type ${textRaw.length} chars into $ref on ${tab.url.ifBlank { tab.tabId }} ('$preview')"
+        enforcePageConfirmation(req, BridgeProtocol.OP_PAGE_TYPE, tab, summary, fingerprint)?.let { return it }
+
+        return when (val out = ctrl!!.type(tab.tabId, ref, textRaw, clear)) {
+            is PageOpOutcome.Ok -> BridgeCodec.ok(
+                req.id,
+                JSONObject()
+                    .put("tabId", out.value.tabId)
+                    .put("ref", out.value.ref)
+                    .put("typed", true)
+                    .put("length", out.value.length),
+            )
+            is PageOpOutcome.Err -> BridgeCodec.err(req.id, out.category, out.message)
+        }
+    }
+
+    private fun pageSubmit(req: BridgeRequest): BridgeResponse {
+        val ref = parseRequiredRef(req) ?: return BridgeCodec.err(
+            req.id,
+            BridgeErrorCategory.INVALID_PARAMETERS,
+            "valid ref (el-<n>) required",
+        )
+        val (ctrl, tab, err) = resolveTargetTab(req, "control")
+        if (err != null) return err
+
+        val fingerprint = PageActionGate.computeFingerprint(
+            op = BridgeProtocol.OP_PAGE_SUBMIT,
+            tabId = tab!!.tabId,
+            ref = ref,
+        )
+        val summary = "Submit form via $ref on ${tab.url.ifBlank { tab.tabId }}"
+        enforcePageConfirmation(req, BridgeProtocol.OP_PAGE_SUBMIT, tab, summary, fingerprint)?.let { return it }
+
+        return when (val out = ctrl!!.submit(tab.tabId, ref)) {
+            is PageOpOutcome.Ok -> BridgeCodec.ok(
+                req.id,
+                JSONObject()
+                    .put("tabId", out.value.tabId)
+                    .put("ref", out.value.ref)
+                    .put("submitted", true),
+            )
+            is PageOpOutcome.Err -> BridgeCodec.err(req.id, out.category, out.message)
+        }
+    }
+
+    private fun enforcePageConfirmation(
+        req: BridgeRequest,
+        op: String,
+        tab: BridgeTabInfo,
+        summary: String,
+        fingerprint: String,
+    ): BridgeResponse? {
+        val hasConfirm = req.params.has("confirmId")
+        val confirmId = if (hasConfirm) {
+            val raw = req.params.opt("confirmId")
+            if (raw !is String || raw.trim().isEmpty()) {
+                return BridgeCodec.err(
+                    req.id,
+                    BridgeErrorCategory.INVALID_PARAMETERS,
+                    "confirmId must be non-empty string",
+                )
+            }
+            raw.trim()
+        } else {
+            ""
+        }
+
+        if (confirmId.isEmpty()) {
+            val pending = PageActionGate.requestConfirmation(
+                op = op,
+                tabId = tab.tabId,
+                url = tab.url,
+                summary = summary,
+                fingerprint = fingerprint,
+            )
+            val meta = JSONObject()
+                .put("confirmId", pending.confirmId)
+                .put("op", pending.op)
+                .put("tabId", pending.tabId)
+                .put("url", pending.url)
+                .put("summary", pending.summary)
+                .put("expiresAtMs", pending.expiresAtMs)
+            return BridgeResponse(
+                id = req.id,
+                ok = false,
+                result = meta,
+                error = BridgeError(
+                    BridgeErrorCategory.REQUIRES_CONFIRM,
+                    "owner confirmation required for $op",
+                ),
+            )
+        }
+
+        val outcome = PageActionGate.consumeApproval(confirmId, fingerprint)
+        if (outcome != PageActionGate.ConsumeResult.APPROVED) {
+            return BridgeCodec.err(
+                req.id,
+                BridgeErrorCategory.REQUIRES_CONFIRM,
+                "$op not confirmed: ${outcome.reason}",
+            )
+        }
+        return null
+    }
+
+    private fun resolveTargetTab(
+        req: BridgeRequest,
+        verb: String,
+    ): Triple<BrowserPageController?, BridgeTabInfo?, BridgeResponse?> {
+        val requestedTabId = if (req.params.has("tabId")) {
+            val raw = req.params.opt("tabId")
+            if (raw !is String || raw.trim().isEmpty()) {
+                return Triple(
+                    null,
+                    null,
+                    BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "tabId must be non-empty string"),
+                )
+            }
+            raw.trim()
+        } else {
+            null
+        }
+
+        val ctrl = BrowserPageBridge.controller
+            ?: return Triple(
+                null,
+                null,
+                BridgeCodec.err(req.id, BridgeErrorCategory.NOT_FOUND, "no active browser page attached"),
+            )
+
+        val targetId = requestedTabId ?: ctrl.activeTabId()
+            ?: return Triple(
+                null,
+                null,
+                BridgeCodec.err(req.id, BridgeErrorCategory.NOT_FOUND, "no active tab"),
+            )
+
+        val tab = ctrl.getTab(targetId)
+            ?: return Triple(
+                null,
+                null,
+                BridgeCodec.err(req.id, BridgeErrorCategory.NOT_FOUND, "unknown tabId: $targetId"),
+            )
+
+        if (tab.isPrivate) {
+            return Triple(
+                null,
+                null,
+                BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "cannot $verb private tab"),
+            )
+        }
+        return Triple(ctrl, tab, null)
+    }
+
+    private fun parseRequiredRef(req: BridgeRequest): String? {
+        val raw = req.params.opt("ref") as? String ?: return null
+        val ref = raw.trim()
+        return if (PageDomScripts.isValidRef(ref)) ref else null
+    }
+
+    private fun parseOptionalPositiveInt(req: BridgeRequest, key: String): Int? {
+        if (!req.params.has(key)) return null
+        val raw = req.params.opt(key)
+        if (raw !is Number) return null
+        val v = raw.toInt()
+        return if (v > 0) v else null
     }
 
     private fun isValidHttpUrl(url: String): Boolean {
