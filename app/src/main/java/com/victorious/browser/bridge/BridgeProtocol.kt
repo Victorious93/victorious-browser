@@ -1,5 +1,6 @@
 package com.victorious.browser.bridge
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -32,6 +33,16 @@ object BridgeProtocol {
     const val OP_PROXY_SET = "browser.proxy.set"
     const val OP_PROXY_STATUS = "browser.proxy.status"
 
+    // Additive page-read, navigation, and confirmation-gated interactive control ops (v1).
+    const val OP_TAB_LIST = "browser.tab.list"
+    const val OP_PAGE_READ = "browser.page.read"
+    const val OP_PAGE_NAVIGATE = "browser.page.navigate"
+    const val OP_PAGE_SCROLL = "browser.page.scroll"
+    const val OP_PAGE_BACK = "browser.page.back"
+    const val OP_PAGE_CLICK = "browser.page.click"
+    const val OP_PAGE_TYPE = "browser.page.type"
+    const val OP_PAGE_SUBMIT = "browser.page.submit"
+
     /** Ops that must receive exactly {}. */
     val PARAMETERLESS_OPS: Set<String> = setOf(
         OP_CAPABILITIES_GET,
@@ -47,7 +58,67 @@ object BridgeProtocol {
         OP_RECON_SUMMARY,
         OP_PROXY_SET,
         OP_PROXY_STATUS,
+        OP_TAB_LIST,
+        OP_PAGE_READ,
+        OP_PAGE_NAVIGATE,
+        OP_PAGE_SCROLL,
+        OP_PAGE_BACK,
+        OP_PAGE_CLICK,
+        OP_PAGE_TYPE,
+        OP_PAGE_SUBMIT,
     )
+
+    data class BrowserOpSpec(
+        val op: String,
+        val kind: String,
+        val requiresConfirm: Boolean,
+        val params: List<String>,
+    )
+
+    val BROWSER_OPERATION_SPECS: List<BrowserOpSpec> = listOf(
+        BrowserOpSpec(OP_CAPABILITIES_GET, "read", requiresConfirm = false, params = emptyList()),
+        BrowserOpSpec(OP_OPEN_URL, "navigate", requiresConfirm = false, params = listOf("url")),
+        BrowserOpSpec(OP_PANEL_LIST, "read", requiresConfirm = false, params = emptyList()),
+        BrowserOpSpec(OP_PANEL_OPEN, "navigate", requiresConfirm = false, params = listOf("panel_id")),
+        BrowserOpSpec(OP_RECON_SUMMARY, "read", requiresConfirm = false, params = listOf("limit?", "since?")),
+        BrowserOpSpec(OP_PROXY_SET, "action", requiresConfirm = false, params = listOf("enabled")),
+        BrowserOpSpec(OP_PROXY_STATUS, "read", requiresConfirm = false, params = emptyList()),
+        BrowserOpSpec(OP_TAB_LIST, "read", requiresConfirm = false, params = listOf("limit?")),
+        BrowserOpSpec(OP_PAGE_READ, "read", requiresConfirm = false, params = listOf("tabId?", "maxChars?", "maxElements?")),
+        BrowserOpSpec(OP_PAGE_NAVIGATE, "navigate", requiresConfirm = false, params = listOf("url", "tabId?")),
+        BrowserOpSpec(OP_PAGE_SCROLL, "navigate", requiresConfirm = false, params = listOf("direction?", "deltaY?", "tabId?")),
+        BrowserOpSpec(OP_PAGE_BACK, "navigate", requiresConfirm = false, params = listOf("tabId?")),
+        BrowserOpSpec(OP_PAGE_CLICK, "action", requiresConfirm = true, params = listOf("ref", "tabId?", "confirmId?")),
+        BrowserOpSpec(OP_PAGE_TYPE, "action", requiresConfirm = true, params = listOf("ref", "text", "clear?", "tabId?", "confirmId?")),
+        BrowserOpSpec(OP_PAGE_SUBMIT, "action", requiresConfirm = true, params = listOf("ref", "tabId?", "confirmId?")),
+    )
+
+    fun browserOperationsJson(): JSONArray {
+        val arr = JSONArray()
+        BROWSER_OPERATION_SPECS.forEach { s ->
+            arr.put(
+                JSONObject()
+                    .put("op", s.op)
+                    .put("kind", s.kind)
+                    .put("requiresConfirm", s.requiresConfirm)
+                    .put("params", JSONArray(s.params)),
+            )
+        }
+        return arr
+    }
+
+    fun pageControlLimitsJson(): JSONObject = JSONObject()
+        .put("maxTabs", PageDomScripts.MAX_TABS)
+        .put("minReadChars", PageDomScripts.MIN_READ_CHARS)
+        .put("defaultReadChars", PageDomScripts.DEFAULT_READ_CHARS)
+        .put("maxReadChars", PageDomScripts.MAX_READ_CHARS)
+        .put("minElements", PageDomScripts.MIN_ELEMENTS)
+        .put("defaultElements", PageDomScripts.DEFAULT_ELEMENTS)
+        .put("maxElements", PageDomScripts.MAX_ELEMENTS)
+        .put("maxTypeChars", PageDomScripts.MAX_TYPE_CHARS)
+        .put("maxUrlChars", PageDomScripts.MAX_URL_CHARS)
+        .put("maxScrollDeltaY", PageDomScripts.MAX_SCROLL_DELTA_Y)
+        .put("confirmTtlMs", PageActionGate.CONFIRM_TTL_MS)
 }
 
 enum class BridgeErrorCategory(val wire: String) {
