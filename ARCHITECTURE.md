@@ -45,7 +45,7 @@ FleetBridgeService (bridge/)  ← droidcommand-AI controller, Messenger IPC, EXT
 
 [Certain]
 - **Launcher and links:** `MainActivity` is exported for MAIN, http/https VIEW and text/plain SEND.
-- **Fleet bridge:** `FleetBridgeService` is exported (action `com.victorious.browser.action.BRIDGE`). Each call is checked by `Message.sendingUid` → package → signing-certificate allowlist, and external control is off by default. Ops include `capabilities.get`, `remote.command`, `macro.step`/`macro.run`, `node.status.get`, `config.export`/`config.import`, `browser.open_url`, `browser.panel.list`/`open`, `browser.proxy.set`/`status`, `browser.recon.summary`.
+- **Fleet bridge:** `FleetBridgeService` is exported (action `com.victorious.browser.action.BRIDGE`). Each call is checked by `Message.sendingUid` → package → signing-certificate allowlist, and external control is off by default. Ops include `capabilities.get`, `remote.command`, `macro.step`/`macro.run`, `node.status.get`, `config.export`/`config.import`, `browser.open_url`, `browser.panel.list`/`open`, `browser.proxy.set`/`status`, `browser.recon.summary`, `browser.tab.list`, `browser.page.read`/`navigate`/`scroll`/`back`, and owner-confirmed `browser.page.click`/`type`/`submit`.
 - **Proxy:** LittleProxy binds `127.0.0.1` with `withAllowLocalOnly(true)`; the WebView is pointed at it through `androidx.webkit.ProxyController`.
 - **Outbound:** OSINT lookups, URL shortener, virus-scan backends (only when a key is set), Headscale API, Metasploit RPC, HTTP fleet export (plain http only to private, loopback or mesh hosts per `EndpointSecurity`).
 - **VPN:** WireGuard through `com.wireguard.android:tunnel`. [Likely] its VpnService comes from the library's merged manifest, since this app's manifest declares none.
