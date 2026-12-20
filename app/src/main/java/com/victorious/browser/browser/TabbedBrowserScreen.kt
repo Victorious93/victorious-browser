@@ -1,5 +1,8 @@
 package com.victorious.browser.browser
 
+import com.victorious.browser.bridge.BrowserPageBridge
+import com.victorious.browser.bridge.WebViewPageController
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -876,6 +879,28 @@ fun TabbedBrowserScreen(
             tabStore.clearRecentlyClosed()
             if (tabStore.count == 0 || opts.scope == FireScope.THIS_TAB) tabStore.openTab(HOME_URL)
             FireBurner.consumeEvents()
+        }
+    }
+
+    // Expose live tabs + WebViews to the optional fleet bridge while the browser is mounted.
+    DisposableEffect(tabStore) {
+        val pageController = WebViewPageController(
+            tabStore = tabStore,
+            webViews = webViews,
+            loadingMap = loadingMap,
+            onNavigateTab = { tabId, targetUrl ->
+                tabStore.updateUrl(tabId, targetUrl)
+                if (tabStore.activeTabId.value == tabId) {
+                    urlBarText = targetUrl
+                }
+                webViews[tabId]?.let { wv ->
+                    VictoriousWebViewClient.privacyLoad(wv, targetUrl, tabId, privacy)
+                }
+            },
+        )
+        BrowserPageBridge.attach(pageController)
+        onDispose {
+            BrowserPageBridge.detach(pageController)
         }
     }
 
