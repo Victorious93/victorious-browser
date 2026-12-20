@@ -58,6 +58,17 @@ android {
         jvmTarget = "17"
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric swaps JVM security providers (e.g. PKCS12) inside its sandbox; give
+                // each test class a fresh JVM so plain JUnit tests are not affected by it.
+                it.forkEvery = 1
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -111,4 +122,7 @@ dependencies {
     // com.wireguard.config.* (Config/Interface/Peer/Key) has no Android or native-code
     // dependency, so it's usable directly in a plain JUnit test — see WireGuardConfigBuilderTest.
     testImplementation(libs.wireguard.tunnel)
+    // Robolectric (test-only, MIT) for Context-dependent bridge/proxy classes — ROADMAP B6
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
