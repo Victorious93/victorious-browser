@@ -27,6 +27,7 @@ object ToolsCatalog {
                 Tool("network", "Proxy / HTTP history", "Intercept, repeater, history"),
                 Tool("recon", "Recon workbench", "Encoders, hashes, URL tools"),
                 Tool("linkcheck", "Check link", "See where a link goes before you open it"),
+                Tool("lookup", "Lookup & Reverse Lookup", "Phone, address, email, IP, domain"),
                 Tool("research", "Deep Research", "OSINT: dorks, phone, email, user, image"),
                 Tool("osint", "OSINT", "Sources, dorks, fingerprints"),
                 Tool("antiphish", "Anti-Phish", "Warnings & reports"),

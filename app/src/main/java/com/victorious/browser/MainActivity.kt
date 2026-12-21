@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private val pendingOpenUrl = mutableStateOf<String?>(null)
     private val pendingPreviewUrls = mutableStateOf<List<String>?>(null)
     private val pendingLinkCheck = mutableStateOf(0)
+    private val pendingLookup = mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
                     pendingPreviewUrls = pendingPreviewUrls.value,
                     onPreviewConsumed = { pendingPreviewUrls.value = null },
                     linkCheckSignal = pendingLinkCheck.value,
+                    lookupSignal = pendingLookup.value,
                 )
             }
         }
@@ -144,6 +146,23 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        // "Look up in Victorious" share / text-highlight targets (activity-aliases).
+        if (com.victorious.browser.lookup.LookupShare.isLookupIntent(intent.component?.className, intent.action, intent.type)) {
+            intent.putExtra(EXTRA_SHARE_HANDLED, true)
+            val text = if (intent.action == Intent.ACTION_PROCESS_TEXT) {
+                intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+            } else {
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                    ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            }
+            if (text.isNullOrBlank()) {
+                Toast.makeText(this, "Nothing to look up in the shared text", Toast.LENGTH_SHORT).show()
+            } else {
+                com.victorious.browser.lookup.LookupHandoff.request(text)
+                pendingLookup.value = pendingLookup.value + 1
+            }
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val url = SharedLinks.fromView(intent.dataString) ?: return
@@ -195,6 +214,7 @@ internal sealed class AppDestination {
     data object WireGuard : AppDestination()
     data object Headscale : AppDestination()
     data object LinkCheck : AppDestination()
+    data object Lookup : AppDestination()
 }
 
 @Composable
@@ -205,6 +225,8 @@ fun VictoriousBrowserApp(
     onPreviewConsumed: () -> Unit = {},
     /** Bumped each time a link arrives through the "Check link" share target. */
     linkCheckSignal: Int = 0,
+    /** Bumped each time text arrives through a "Look up in Victorious" target. */
+    lookupSignal: Int = 0,
 ) {
     val context = LocalContext.current
     // Browser-first: the tabbed browser is the start destination. Fleet tools open as
@@ -253,6 +275,9 @@ fun VictoriousBrowserApp(
     }
     LaunchedEffect(linkCheckSignal) {
         if (linkCheckSignal > 0) openTool(AppDestination.LinkCheck)
+    }
+    LaunchedEffect(lookupSignal) {
+        if (lookupSignal > 0) openTool(AppDestination.Lookup)
     }
     LaunchedEffect(pendingOpenUrl) {
         val url = pendingOpenUrl ?: return@LaunchedEffect
@@ -474,6 +499,14 @@ fun VictoriousBrowserApp(
                 modifier = pad,
                 onBack = { backFromTool() },
             )
+            AppDestination.Lookup -> com.victorious.browser.lookup.LookupScreen(
+                modifier = pad,
+                onBack = { backFromTool() },
+                onOpenPrivate = { url ->
+                    tabStore.openTab(url, activate = true, incognito = true)
+                    destination = AppDestination.Browser
+                },
+            )
             AppDestination.LinkCheck -> com.victorious.browser.linkcheck.LinkCheckScreen(
                 modifier = pad,
                 onBack = { backFromTool() },
@@ -515,6 +548,7 @@ internal fun toolDestination(id: String): AppDestination = when (id) {
     "wireguard" -> AppDestination.WireGuard
     "headscale" -> AppDestination.Headscale
     "linkcheck" -> AppDestination.LinkCheck
+    "lookup" -> AppDestination.Lookup
     else -> AppDestination.Browser
 }
 
