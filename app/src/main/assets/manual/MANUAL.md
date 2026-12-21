@@ -391,6 +391,37 @@ plain summary with the links defanged so they can't be tapped by accident.
 clean, and a safe site can trip a rule. [Certain] This feature has unit tests but has not been
 tried on a real device yet.
 
+## Lookup & Reverse Lookup
+
+**What it does.** Looks up a phone number, street address or ZIP code, email address, IP address, or domain. The type is detected automatically from what you type, share, or highlight, and you can pick the type yourself with the chips.
+
+**Where to find it.**
+
+- **Fleet tools → Lookup & Reverse Lookup.**
+- **⋮ menu → Look up & reverse lookup** opens it with the current page's address.
+- **Share from any app → Look up in Victorious.**
+- **Highlight text in any app → Look up in Victorious** (in the text-selection menu).
+
+**Offline checks (shown at once, nothing leaves the phone).**
+
+- Phone: E.164, international and national formats, country calling code and region, location, line type, original carrier hint, time zones, and US/Canada notes such as toll-free (800, 888, 877, 866, 855, 844, 833), premium 900, 555 and special-use area codes.
+- IP: IPv4/IPv6 and whether it is public, private, loopback, link-local, shared/CGNAT (also used by Tailscale), documentation, multicast or reserved.
+- Email: syntax, domain, disposable-domain check, free-mail and role-address hints.
+- Address / ZIP: US ZIP / ZIP+4, state, and street-address format.
+
+**Online checks (only when you tap Look up online).** The screen lists what will be contacted before you tap.
+
+- IP: public registration from rdap.org (network name, range, handle, country, contacts, abuse contact) and reverse DNS through Cloudflare DNS-over-HTTPS. Private addresses are not sent.
+- Domain: A, AAAA, MX, TXT and NS records through Cloudflare DNS-over-HTTPS, plus registrar, registration and expiry dates, status and nameservers from rdap.org.
+- Email: MX, SPF and DMARC records of the email's domain. Only the domain is sent.
+- Address / ZIP: OpenStreetMap Nominatim search, with the normalized address, parts, coordinates and a map link.
+
+**Shortcuts.** Buttons open public lookup pages (for example Melissa Lookups, ICANN Lookup, crt.sh, ARIN, BGPView, AbuseIPDB, Have I Been Pwned) in a **private tab**, with the query safely encoded. The app never logs in to those sites or gets around captchas.
+
+**History** is saved on the phone only and can be deleted one by one or cleared. Lookups started from a private tab are not saved.
+
+**Settings.** You can optionally save your own Melissa (or compatible) API key. It is encrypted on the phone, shown only masked (for example ••••1234), never logged, and off by default. All free checks work without any key.
+
 ## Anti-Phish (Defensive)
 
 **What it does.** In-app phishing-awareness training (red-flag cards + a
