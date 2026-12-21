@@ -8,7 +8,7 @@ import java.net.URL
 /**
  * Manager for fuzzing wordlists (SecLists-style, user-supplied).
  *
- * Don's no-huge-downloads rule: this app does NOT bundle or auto-download the
+ * Victorious's no-huge-downloads rule: this app does NOT bundle or auto-download the
  * full SecLists. It ships a few SMALL curated starter lists under
  * assets/fuzz/wordlists/ (common dirs, common files, top-100 params) whose
  * lineage is credited to SecLists (MIT) in NOTICE, and lets the user import
