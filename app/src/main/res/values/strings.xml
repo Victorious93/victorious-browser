@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Victorious Browser</string>
     <string name="check_link_share_label">Check link</string>
+    <string name="lookup_share_label">Look up in Victorious</string>
 </resources>

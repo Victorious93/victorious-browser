@@ -1154,6 +1154,13 @@ fun TabbedBrowserScreen(
                             com.victorious.browser.linkcheck.LinkCheckHandoff.request(currentUrl(), activeTab?.incognito == true)
                             onOpenTool?.invoke("linkcheck")
                         }
+                        item("Look up & reverse lookup") {
+                            val u = currentUrl()
+                            if (!isNewTabUrl(u) && u.isNotBlank()) {
+                                com.victorious.browser.lookup.LookupHandoff.request(u, activeTab?.incognito == true)
+                            }
+                            onOpenTool?.invoke("lookup")
+                        }
                         item(if (desktopUa) "Desktop site: on" else "Desktop site: off") { applyDesktop(!desktopUa) }
                         item(if (readerOn) "Reader mode: on" else "Reader mode: off") { toggleReader() }
                         item(if (nightMode) "Night mode: on" else "Night mode: off") { nightSettings.setEnabled(!nightMode) }
