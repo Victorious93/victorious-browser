@@ -2,7 +2,7 @@
 
 **Status: planning only.** This document describes how Victorious Browser should talk to a VictorLinux PC. It is not a promise that the feature exists, and it is not permission to write feature code.
 
-Implementation waits for Don's explicit approval in the browser agent's own chat. This pull request must not be merged as a substitute for that approval, and no Add-PC form, status card, chat client, TLS pin, or Fleet-bridge hook should be added until that yes is given.
+Implementation waits for Victorious's explicit approval in the browser agent's own chat. This pull request must not be merged as a substitute for that approval, and no Add-PC form, status card, chat client, TLS pin, or Fleet-bridge hook should be added until that yes is given.
 
 ## 1. Standalone in both directions
 
@@ -107,7 +107,7 @@ Rotating or revoking the key on the PC must show **bad key** immediately. `compa
 
 ### 6.1 State map
 
-States below are exactly the later-check states named in `companion-api.md` ("offline / tunnel down", "bad or rotated key", "wrong host / certificate problem", "a different PC answered (id changed)", "model changed", "unsupported report"), plus the success case the card also needs. Colours use the existing semantic status tokens (and the neon palette). UI text is plain language for Don.
+States below are exactly the later-check states named in `companion-api.md` ("offline / tunnel down", "bad or rotated key", "wrong host / certificate problem", "a different PC answered (id changed)", "model changed", "unsupported report"), plus the success case the card also needs. Colours use the existing semantic status tokens (and the neon palette). UI text is plain language for Victorious.
 
 | State | How it is detected | UI text | Colour | User action |
 |---|---|---|---|---|
@@ -200,7 +200,7 @@ The Add form and status card are native Compose (not a WebView loaded with the g
 
 ## 11. Open questions
 
-1. **What "model changed" means.** `companion-api.md` lists it as a Check PC state and says the report includes the running model's *file name*. The integration request also mentions "model changed (not `victor-local`)." Those are different strings: chat uses the constant `victor-local`; the companion report uses a GGUF basename. This plan treats a changed file name, or a chat/`/v1/models` response that is not `victor-local`, as the same owner-facing state. Confirm with VictorLinux / Don before coding.
+1. **What "model changed" means.** `companion-api.md` lists it as a Check PC state and says the report includes the running model's *file name*. The integration request also mentions "model changed (not `victor-local`)." Those are different strings: chat uses the constant `victor-local`; the companion report uses a GGUF basename. This plan treats a changed file name, or a chat/`/v1/models` response that is not `victor-local`, as the same owner-facing state. Confirm with VictorLinux / Victorious before coding.
 2. **Formal schema vs prose.** `companion-api.md` does not define field names besides `transport.tls_fingerprint_sha256`, types, units, or a list of `generation_check` / `fit` / `verified` enums. Browser code should tolerate missing optional fields and fail into **unsupported report** when `schema` or `pc.id` cannot be read. A short official schema block in `companion-api.md` would remove this gap.
 3. **Plain HTTP.** The docs want TLS for anything beyond a trusted private link. Should v1 refuse `http://` outright, or allow it only when the owner confirms a trusted private link or tunnel?
 4. **One PC or several?** This plan assumes one saved PC in v1.
@@ -225,15 +225,15 @@ Implementation, when approved, should ship unit tests for at least:
 
 This plan does not claim any emulator or device run. When tests are later executed, report only what actually ran.
 
-## 13. Phased rollout (after Don approves code)
+## 13. Phased rollout (after Victorious approves code)
 
 1. **Add PC + storage + pinned TLS client** (High/M) — form, Keystore wrap, origin check, TOFU / pasted pin. Feature still hidden behind the Fleet tools entry. No chat yet.
 2. **Status card + Check PC** (High/M) — companion GET, pin `pc.id`, every state in §6.1.
 3. **Chat** (Med/M) — streaming completions, local history, the same error states.
 4. **Fleet bridge read-only status** — only if the Fleet Orchestrator signs off.
 
-Each phase is its own PR, tests green, and a separate merge approval from Don.
+Each phase is its own PR, tests green, and a separate merge approval from Victorious.
 
 ## 14. Approval
 
-Do not implement this plan, and do not merge this documentation PR as if it were implementation approval, until Don says so in the Victorious Browser agent's own chat.
+Do not implement this plan, and do not merge this documentation PR as if it were implementation approval, until Victorious says so in the Victorious Browser agent's own chat.
