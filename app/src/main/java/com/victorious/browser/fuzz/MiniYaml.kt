@@ -3,7 +3,7 @@ package com.victorious.browser.fuzz
 /**
  * A minimal, hand-rolled YAML-ish parser — NOT a full YAML implementation.
  *
- * Rationale: Don's rules forbid adding dependencies for something this small, so
+ * Rationale: Victorious's rules forbid adding dependencies for something this small, so
  * rather than pull in snakeyaml we parse the tiny subset the template engine
  * needs: indentation-based block mappings, block sequences ("- item"),
  * scalars, "key: value" pairs, quoted strings, and block sequences of mappings.
