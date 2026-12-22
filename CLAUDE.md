@@ -20,9 +20,9 @@ A recon and inspection browser for Android (`com.victorious.browser`, minSdk 26,
 ## Where things live
 
 - `app/src/main/java/com/victorious/browser/` has one package per feature. `browser/` (43 files) is the shell; `inspect/` is the proxy and capture store; `bridge/` is the fleet IPC. See ARCHITECTURE.md for the full map.
-- `app/src/main/assets/` holds the inspection CA keystore, Readability.js, the Public Suffix List, fuzz wordlists, OSINT data, bundled userscripts and the in-app manual.
+- `app/src/main/assets/` holds Readability.js, the Public Suffix List, fuzz wordlists, OSINT data, bundled userscripts and the in-app manual.
 - `docs/MANUAL.md` is the user manual. A copy ships at `app/src/main/assets/manual/MANUAL.md` for the Help screen: change both together.
-- `docs/VICTORIOUS_FRAMEWORK_GUIDE.md` is the older living guide. Its own header says §§1–8 were not resynced after 2026-10-23, so check anything in it against the code.
+- `docs/VICTORIOUS_FRAMEWORK_GUIDE.md` is a frozen history note (as of 2026-10-24). Current state lives in ARCHITECTURE.md and ROADMAP.md: update those when the code changes.
 
 ## Rules for working here
 
