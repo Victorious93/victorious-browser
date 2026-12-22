@@ -7,7 +7,7 @@ Victorious Framework · 2026-12-12. Ordered by risk first. One PR per item. Draf
 | B1 ✅ done | Per-install inspection CA | The baked root key ships in every APK and is trusted for all hosts (ARCHITECTURE §5.1). | Each install makes its own root on first run, `inspect_ca.p12` leaves assets, and the baked root is no longer a trust anchor. [Guessing] Two ways to get the WebView to trust the new root: `src="user"` in the network security config plus a guided install of that root, or `onReceivedSslError` accepting only chains signed by it. Decide in the PR. |
 | B2 ✅ done | Run unit tests in CI | 114 test files never run on PRs. | `android.yml` runs `testDebugUnitTest` and is green. |
 | B3 ✅ done | Fix regenerate flow | Regenerating breaks interception (guide §9). | Falls out of B1: the regenerated root becomes the trusted one. |
-| B4 | Resync the living guide | §§1–8 predate most features. | Guide matches ARCHITECTURE.md, or is cut down to a history note pointing at it. |
+| B4 ✅ done | Resync the living guide | §§1–8 predate most features. | Guide matches ARCHITECTURE.md, or is cut down to a history note pointing at it. |
 | B5 | Confirm the fleet export contract | `HttpFleetSink` sends to an unconfirmed endpoint shape. | Path, headers and body match a receiver in HackerAI-Commander or Pentest-Swarm-AI, with a test. |
 | B6 ✅ done | Robolectric for Context classes | `BridgeDispatcher`, `CallerVerifier`, `LocalProxyService` have no tests. | Bridge auth and `proxy.status` covered by Robolectric tests. |
 | B7 | Device pass | Most features are unverified on a device. | `docs/DEVICE_TEST_CHECKLIST.md` run on a real phone and results recorded. |
