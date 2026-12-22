@@ -1,11 +1,18 @@
-# Victorious Framework — Victorious Browser Living Guide
+# Victorious Framework — Victorious Browser Living Guide (history)
 
-Last updated: 2026-10-24 (bug-testing pass + 0.2.0 release push — see §9). This guide is updated whenever project state changes.
-[Certain] §§1–8 below predate several features merged to `main` after 2026-10-23 (light theme toggle, Mesh fleet bridge, WebView-native userscript/extensions engine, help/manual screen, and the recon/pentest tool surface: MSF console, active scanner, fuzzer, OSINT, evidence export). This pass's scope was bug-testing + a release push, not a full resync — §§1–8's inventory is not re-verified against current `main` and should not be read as current status for anything landed after WireGuard/Headscale.
-Last bridge update: 2026-10-20 — frozen remote-control envelope v1 (MINOR=1): capabilities.get, remote.command, macro.step/run, node.status.get, config.export/import. See docs/MANUAL.md.
+**Where things stand now:** read [ARCHITECTURE.md](../ARCHITECTURE.md) for the current shape, packages, trust model and known gaps, and [ROADMAP.md](../ROADMAP.md) for what is done and what is next. Those two files are kept in step with the code. This guide is no longer updated (ROADMAP B4, 2026-12-22).
+
+[Certain] Everything below is the guide as it stood on 2026-10-24, kept as a record of decisions and of the 0.2.0 bug-testing pass. It predates most features on `main` (OSINT, scanner, fuzzer, Metasploit console, evidence, link check, lookup, the fleet bridge page ops, the per-install inspection CA, Robolectric tests). Do not read its status tables, test counts or trust description as current. In particular, §9's description of the baked inspection root and the "Regenerate" defect is superseded by the per-install root in ARCHITECTURE.md §4.
+
 Confidence labels: **[Certain]** known/verified, **[Likely]** strong inference, **[Guessing]** assumption.
 
-## 1. Current project status
+---
+
+## History as of 2026-10-24
+
+Last updated then: 2026-10-24 (bug-testing pass + 0.2.0 release push, §9). Last bridge update then: 2026-10-20, frozen remote-control envelope v1 (MINOR=1).
+
+## 1. Project status (2026-10-24)
 
 | Area | Status |
 |---|---|
