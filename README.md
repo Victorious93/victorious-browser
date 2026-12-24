@@ -54,6 +54,10 @@ Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 Debug builds use this repo's fixed, committed debug keystore so fleet installs update cleanly over prior builds. Release keys are never committed; they live only in CI secrets.
 
+## Making a release
+
+Actions → **Release (production-signed, draft)** → Run workflow on `main` with a tag such as `v0.2.0`. It needs the repository secrets `RELEASE_KEYSTORE_B64` (base64 of the release keystore), `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`, refuses an unsigned or debug-signed APK, and creates a **draft** GitHub release with the APK and `SHA256SUMS`. Publish the draft to make it public; the fleet feed then lists it within about an hour. Not run yet: no release key is configured.
+
 ## Manual
 
 How-to: [docs/MANUAL.md](docs/MANUAL.md)
