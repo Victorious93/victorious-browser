@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Set only by the release workflow; absent everywhere else.
+val releaseKeystore: File? = System.getenv("RELEASE_KEYSTORE_PATH")?.let { file(it) }?.takeIf { it.isFile }
+
 android {
     namespace = "com.victorious.browser"
     compileSdk = 35
@@ -24,13 +27,17 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        // Release signing is provided by CI secrets — do not commit a release keystore.
-        // create("release") {
-        //     storeFile = file(System.getenv("RELEASE_KEYSTORE_PATH") ?: "release.keystore")
-        //     storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
-        //     keyAlias = System.getenv("RELEASE_KEY_ALIAS")
-        //     keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
-        // }
+        // Release signing is provided by CI secrets (.github/workflows/release.yml) — do not commit a
+        // release keystore. Without RELEASE_KEYSTORE_PATH the release build stays unsigned; it never
+        // falls back to the debug key.
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -44,7 +51,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // signingConfig = signingConfigs.getByName("release")
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
