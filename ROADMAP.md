@@ -14,3 +14,10 @@ Victorious Framework · 2026-12-12. Ordered by risk first. One PR per item. Draf
 | B8 | First release | README says no release yet. | Signed release from CI, only when the owner asks. |
 
 Later (from guide §7): bridge ops for blocker and sandboxes, per-panel overrides, WireGuard split tunneling and stats, Headscale ACLs and routes, VictorLinux PC integration (`docs/design/victorlinux-integration.md`).
+
+## Victorious Continuity
+
+Planned under the [shared fleet roadmap](https://github.com/Victorious93/fleet-manifest/blob/main/ROADMAP.md#victorious-continuity). Phase numbers follow the fleet plan.
+
+- [ ] **Phase 3.** Extend the [VictorLinux integration plan](docs/design/victorlinux-integration.md) with an explicit handoff of one HTTP(S) tab and optional supported playback position. Preview the URL and destination. Exclude private tabs, cookies, credentials and session storage. Keep existing implementation approval gates.
+- [ ] **Phase 6.** Provide a shortcut to the paired VictorLinux dashboard with a separate read-only session. Test expired links, invalid schemes, unsupported seeking and revocation. A failed handoff must leave the original tab intact.
