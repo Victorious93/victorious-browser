@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.victorious.browser.netid.NetIdSettings
 import com.victorious.browser.netid.UpstreamChain
+import com.victorious.browser.browser.DohHostResolver
 import org.littleshoot.proxy.HttpProxyServer
 import org.littleshoot.proxy.TransportProtocol
 import org.littleshoot.proxy.impl.DefaultHttpProxyServer
@@ -83,6 +84,7 @@ object LocalProxyService {
                 .withManInTheMiddle(mitm)
                 .withFiltersSource(CaptureFiltersSource(ContentBlockerSettings.get(context.applicationContext)))
                 .withChainProxyManager(UpstreamChain.manager())
+                .withServerResolver(DohHostResolver(context.applicationContext))
                 .withTransparent(false)
                 .start()
 

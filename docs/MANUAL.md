@@ -126,6 +126,27 @@ not restored; each tab loads its last URL fresh.
   link**, **Copy**, and **Scan again** for `http(s)` links, **Search** /
   **Copy** for plain text, and a safety block (Copy / Scan again only) for
   unsafe schemes such as `javascript:`, `data:`, `file:`, or `intent:`.
+- **Built-in PDF viewer.** Open local PDFs from **⋮ → Open PDF…** or tap a PDF
+  link on the web to choose **View PDF** (or **Download**). Renders pages
+  offline with Android's built-in `PdfRenderer` inside a dark-neon viewer with
+  page navigation, jump-to-page, zoom controls, and a 25 MB remote download cap
+  (temporary remote cache files are deleted automatically when you close the
+  viewer; password-protected or damaged PDFs show a clear message instead of
+  crashing).
+- **Page translation (privacy-guarded).** Open **⋮ → Translate page** to pick a
+  target language and translate public `http(s)` pages via Google Translate Web
+  (in the current tab or a new tab, with a clear notice that the public URL is
+  sent to Google Translate). Local, private LAN, and Tailscale/mesh URLs are
+  strictly blocked from external URL translation; for any page (including local
+  or mesh pages), you can copy extracted visible text or translate it via your
+  own optional self-hosted LibreTranslate server (off by default).
+- **Encrypted DNS (DNS-over-HTTPS / DoH).** Open **⋮ → Encrypted DNS** to
+  choose **System DNS** (default), **Cloudflare**, **Quad9**, **AdGuard DNS**,
+  or a **Custom HTTPS** RFC 8484 endpoint, and run a live **Test DoH** lookup.
+  When the built-in local proxy is ON, proxied WebView traffic resolves public
+  hostnames over DoH while bypassing loopback, literal IPs, local suffixes, and
+  mesh hosts so fleet panels keep working. When the proxy is OFF, Android
+  WebView uses Android's system Private DNS (linked directly from the sheet).
 
 **Recon chips.** **PROXY** appears while the intercepting proxy runs (tap it for
 history). The transport chip shows **HTTP · plain** for unencrypted pages or
