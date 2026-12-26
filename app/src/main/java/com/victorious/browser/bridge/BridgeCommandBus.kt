@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 object BridgeCommandBus {
     sealed class Command {
         data class OpenUrl(val url: String) : Command()
+        data class OpenSandbox(val url: String, val sandbox: String) : Command()
     }
 
     private val _commands = MutableSharedFlow<Command>(extraBufferCapacity = 8)
@@ -18,5 +19,9 @@ object BridgeCommandBus {
 
     fun openUrl(url: String) {
         _commands.tryEmit(Command.OpenUrl(url))
+    }
+
+    fun openSandbox(url: String, sandbox: String) {
+        _commands.tryEmit(Command.OpenSandbox(url, sandbox))
     }
 }

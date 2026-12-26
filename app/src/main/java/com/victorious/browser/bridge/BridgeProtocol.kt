@@ -43,11 +43,20 @@ object BridgeProtocol {
     const val OP_PAGE_TYPE = "browser.page.type"
     const val OP_PAGE_SUBMIT = "browser.page.submit"
 
+    // Additive ad/tracker blocker and tab sandbox ops (v1).
+    const val OP_BLOCKER_STATUS = "browser.blocker.status"
+    const val OP_BLOCKER_SET = "browser.blocker.set"
+    const val OP_SANDBOX_LIST = "browser.sandbox.list"
+    const val OP_SANDBOX_OPEN = "browser.sandbox.open"
+    const val OP_SANDBOX_DELETE = "browser.sandbox.delete"
+
     /** Ops that must receive exactly {}. */
     val PARAMETERLESS_OPS: Set<String> = setOf(
         OP_CAPABILITIES_GET,
         OP_PANEL_LIST,
         OP_PROXY_STATUS,
+        OP_BLOCKER_STATUS,
+        OP_SANDBOX_LIST,
     )
 
     val ALL_OPERATIONS: List<String> = listOf(
@@ -66,6 +75,11 @@ object BridgeProtocol {
         OP_PAGE_CLICK,
         OP_PAGE_TYPE,
         OP_PAGE_SUBMIT,
+        OP_BLOCKER_STATUS,
+        OP_BLOCKER_SET,
+        OP_SANDBOX_LIST,
+        OP_SANDBOX_OPEN,
+        OP_SANDBOX_DELETE,
     )
 
     data class BrowserOpSpec(
@@ -91,7 +105,16 @@ object BridgeProtocol {
         BrowserOpSpec(OP_PAGE_CLICK, "action", requiresConfirm = true, params = listOf("ref", "tabId?", "confirmId?")),
         BrowserOpSpec(OP_PAGE_TYPE, "action", requiresConfirm = true, params = listOf("ref", "text", "clear?", "tabId?", "confirmId?")),
         BrowserOpSpec(OP_PAGE_SUBMIT, "action", requiresConfirm = true, params = listOf("ref", "tabId?", "confirmId?")),
+        BrowserOpSpec(OP_BLOCKER_STATUS, "read", requiresConfirm = false, params = emptyList()),
+        BrowserOpSpec(OP_BLOCKER_SET, "action", requiresConfirm = false, params = listOf("enabled")),
+        BrowserOpSpec(OP_SANDBOX_LIST, "read", requiresConfirm = false, params = emptyList()),
+        BrowserOpSpec(OP_SANDBOX_OPEN, "navigate", requiresConfirm = false, params = listOf("sandboxId", "url?")),
+        BrowserOpSpec(OP_SANDBOX_DELETE, "action", requiresConfirm = true, params = listOf("sandboxId", "confirmId?")),
     )
+
+    /** Bounds advertised for the blocker / sandbox ops. */
+    const val MAX_SANDBOXES_LISTED = 100
+    const val MAX_SANDBOX_ID_CHARS = 50
 
     fun browserOperationsJson(): JSONArray {
         val arr = JSONArray()
