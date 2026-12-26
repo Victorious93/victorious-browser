@@ -7,6 +7,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -246,6 +251,8 @@ fun TabbedBrowserScreen(
     val textZoom by browserPrefs.textZoom.collectAsState()
     val bottomAddressBar by browserPrefs.bottomAddressBar.collectAsState()
     val lockPrivateTabs by browserPrefs.lockPrivateTabs.collectAsState()
+    val searchSuggestionsEnabled by browserPrefs.searchSuggestions.collectAsState()
+    var showQrScanner by remember { mutableStateOf(false) }
     val privateUnlocked by PrivateTabLockManager.unlocked.collectAsState()
     val privateLockError by PrivateTabLockManager.lastError.collectAsState()
     val groups by tabStore.groups.collectAsState()
@@ -762,6 +769,7 @@ fun TabbedBrowserScreen(
         focusManager.clearFocus()
     }
 
+
     fun doOpenUrl(url: String, newTab: Boolean, incognito: Boolean = activeTab?.incognito == true) {
         val target = searchNormalize(url)
         if (newTab || tabStore.count == 0 || activeId == null) {
@@ -1004,6 +1012,45 @@ fun TabbedBrowserScreen(
     }
 
     val isPrivateTabLocked = activeTab?.incognito == true && lockPrivateTabs && !privateUnlocked
+
+    val voiceSearchLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val spoken = VoiceSearchLogic.extractQuery(result.resultCode, result.data)
+        if (spoken != null && !isPrivateTabLocked) {
+            urlBarText = spoken
+            navigateTo(spoken)
+        }
+    }
+
+    val qrCameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            showQrScanner = true
+        } else {
+            Toast.makeText(appContext, "Camera permission is needed to scan QR codes", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun launchVoiceSearch() {
+        if (isPrivateTabLocked) return
+        try {
+            voiceSearchLauncher.launch(VoiceSearchLogic.buildIntent())
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(appContext, "No voice search app available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun launchQrScanner() {
+        if (isPrivateTabLocked) return
+        val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            showQrScanner = true
+        } else {
+            qrCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
     val fragmentActivity = context as? FragmentActivity
     fun triggerPrivateUnlock() {
         val act = fragmentActivity
@@ -1057,13 +1104,31 @@ fun TabbedBrowserScreen(
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
                 },
-                trailingIcon = if (!isPrivateTabLocked && urlFocused && urlBarText.isNotEmpty()) {
+                trailingIcon = if (!isPrivateTabLocked) {
                     {
-                        Text(
-                            "✕",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable { urlBarText = "" }.padding(8.dp),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (urlFocused && urlBarText.isNotEmpty()) {
+                                Text(
+                                    "✕",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.clickable { urlBarText = "" }.padding(horizontal = 6.dp, vertical = 8.dp),
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .clickable { launchVoiceSearch() }
+                                    .padding(6.dp),
+                            ) { MicGlyph(tint = NeonCyan) }
+                            if (!urlFocused || urlBarText.isEmpty()) {
+                                Box(
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .clickable { launchQrScanner() }
+                                        .padding(6.dp),
+                                ) { QrGlyph(tint = NeonMagenta) }
+                            }
+                        }
                     }
                 } else null,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
@@ -1088,7 +1153,18 @@ fun TabbedBrowserScreen(
     @Composable
     fun SuggestionsBar() {
         val typed = urlBarText
-        if (!isPrivateTabLocked && urlFocused && typed.isNotBlank() && typed != activeTab?.url) {
+        val isPrivate = activeTab?.incognito == true
+        var remoteSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+        val showBar = !isPrivateTabLocked && urlFocused && typed.isNotBlank() && typed != activeTab?.url
+        LaunchedEffect(showBar, typed, searchSuggestionsEnabled, isPrivate, searchEngine) {
+            if (!showBar || !SearchSuggestionLogic.shouldFetch(typed, searchSuggestionsEnabled, isPrivate, searchEngine)) {
+                remoteSuggestions = emptyList()
+                return@LaunchedEffect
+            }
+            delay(250)
+            remoteSuggestions = SearchSuggestionLogic.fetchSuggestions(searchEngine, typed)
+        }
+        if (showBar) {
             val suggestions = remember(typed, tabs, bookmarks, history, activeId) {
                 buildSuggestions(typed, tabs, bookmarks, history, excludeTabId = activeId, limit = 6)
             }
@@ -1105,6 +1181,11 @@ fun TabbedBrowserScreen(
                     }
                 },
                 onSearch = { navigateTo(typed) },
+                remoteSuggestions = remoteSuggestions,
+                onPickRemote = { phrase ->
+                    urlBarText = phrase
+                    navigateTo(phrase)
+                },
             )
         }
     }
@@ -1224,6 +1305,8 @@ fun TabbedBrowserScreen(
                         item("Downloads") { showDownloads = true }
                         HorizontalDivider()
                         item("Find in page") { showFind = true }
+                        item("Voice search") { launchVoiceSearch() }
+                        item("Scan QR code") { launchQrScanner() }
                         item("Share link") { shareUrl() }
                         item("Copy link") { copyUrl() }
                         item("Check this link", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) {
@@ -1260,6 +1343,7 @@ fun TabbedBrowserScreen(
                         HorizontalDivider()
                         item("Recon tools ▸", keepOpen = true) { menuRecon = true }
                         item("Search engine: ${searchEngine.label}") { showEngineDialog = true }
+                        item(if (searchSuggestionsEnabled) "Search suggestions: on" else "Search suggestions: off") { browserPrefs.setSearchSuggestions(!searchSuggestionsEnabled) }
                         item("Fleet tools…") { showTools = true }
                     } else {
                         item("◂ Back", keepOpen = true) { menuRecon = false }
@@ -1787,6 +1871,31 @@ fun TabbedBrowserScreen(
                 showEngineDialog = false
             },
             onDismiss = { showEngineDialog = false },
+            searchSuggestionsEnabled = searchSuggestionsEnabled,
+            onToggleSearchSuggestions = { browserPrefs.setSearchSuggestions(it) },
+        )
+    }
+
+    if (showQrScanner) {
+        QrScannerDialog(
+            onOpenUrl = { url ->
+                showQrScanner = false
+                navigateTo(url)
+            },
+            onSearchText = { text ->
+                showQrScanner = false
+                urlBarText = text
+                navigateTo(text)
+            },
+            onCheckLink = onOpenTool?.let { open ->
+                { url ->
+                    showQrScanner = false
+                    com.victorious.browser.linkcheck.LinkCheckHandoff.request(url, activeTab?.incognito == true)
+                    open("linkcheck")
+                }
+            },
+            onCopy = { text -> copyText(text) },
+            onDismiss = { showQrScanner = false },
         )
     }
 

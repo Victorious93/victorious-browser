@@ -108,6 +108,24 @@ not restored; each tab loads its last URL fresh.
   Firefox, Brave, or Edge (duplicates and unsafe non-web links are skipped,
   with a 5 MB file limit), or tap **Export HTML** to save your bookmarks as a
   standard HTML file.
+- **Live search suggestions (opt-in).** Off by default so keystrokes are never
+  sent to a search engine without your choice. Turn it on in **⋮ → Search
+  suggestions: off / on** or inside **⋮ → Search engine**. Even when enabled,
+  suggestions are never fetched in private tabs, for custom search engines, or
+  when your input looks like a URL, IP address, email/credentials, bang
+  command, or local/private/mesh host. Local open-tab, bookmark, and history
+  suggestions always work offline.
+- **Voice search.** Tap the **microphone** icon in the address bar (or
+  **⋮ → Voice search**) to speak a search query using your phone's built-in
+  speech recognizer. If no speech recognizer is installed on the device, the
+  browser shows a clear message instead of crashing.
+- **Built-in QR code scanner.** Tap the **QR** icon in the address bar (or
+  **⋮ → Scan QR code**) to scan QR codes offline with your camera (CameraX +
+  ZXing, no Google Play Services required). The scanner never auto-opens a
+  link: it pauses on decode and shows the exact text with **Open**, **Check
+  link**, **Copy**, and **Scan again** for `http(s)` links, **Search** /
+  **Copy** for plain text, and a safety block (Copy / Scan again only) for
+  unsafe schemes such as `javascript:`, `data:`, `file:`, or `intent:`.
 
 **Recon chips.** **PROXY** appears while the intercepting proxy runs (tap it for
 history). The transport chip shows **HTTP · plain** for unencrypted pages or

@@ -268,3 +268,14 @@ Everyday comfort features (pull-to-refresh & private-tab lock)
   AndroidX SwipeRefreshLayout (androidx.swiperefreshlayout:swiperefreshlayout) — Apache License 2.0
     https://www.apache.org/licenses/LICENSE-2.0
     Used for WebView pull-to-refresh when scrolled to the top of a page.
+
+-----------------------------------------------------------------------------
+Built-in QR code scanner (zero Google Play Services)
+
+  AndroidX CameraX (androidx.camera:camera-core, camera-camera2,
+    camera-lifecycle, camera-view) — Apache License 2.0
+    https://www.apache.org/licenses/LICENSE-2.0
+    Used for on-device camera preview and frame analysis in the QR scanner.
+  ZXing Core (com.google.zxing:core) — Apache License 2.0
+    https://github.com/zxing/zxing
+    Pure-Java QR decoding with no Google Play Services or ML Kit dependency.

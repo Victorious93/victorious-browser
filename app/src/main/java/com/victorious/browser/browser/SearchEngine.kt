@@ -49,6 +49,10 @@ class BrowserPrefs private constructor(context: Context) {
     /** Opt-in biometric / device-credential lock for private tabs (default off). */
     val lockPrivateTabs: StateFlow<Boolean> = _lockPrivateTabs.asStateFlow()
 
+    private val _searchSuggestions = MutableStateFlow(prefs.getBoolean(KEY_SEARCH_SUGGESTIONS, false))
+    /** Opt-in live remote search suggestions (default false; never sent in private tabs). */
+    val searchSuggestions: StateFlow<Boolean> = _searchSuggestions.asStateFlow()
+
     fun setSearchEngine(engine: SearchEngine) {
         _engine.value = engine
         prefs.edit().putString(KEY_ENGINE, engine.name).apply()
@@ -86,6 +90,12 @@ class BrowserPrefs private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_LOCK_PRIVATE_TABS, on).apply()
     }
 
+    /** Persist opt-in live search suggestions (default false = off). */
+    fun setSearchSuggestions(on: Boolean) {
+        _searchSuggestions.value = on
+        prefs.edit().putBoolean(KEY_SEARCH_SUGGESTIONS, on).apply()
+    }
+
     companion object {
         internal const val PREFS_NAME = "browser_prefs"
         private const val KEY_ENGINE = "search_engine"
@@ -94,6 +104,7 @@ class BrowserPrefs private constructor(context: Context) {
         private const val KEY_DESKTOP_SITE = "desktop_site"
         private const val KEY_BOTTOM_ADDRESS_BAR = "bottom_address_bar"
         private const val KEY_LOCK_PRIVATE_TABS = "lock_private_tabs"
+        private const val KEY_SEARCH_SUGGESTIONS = "search_suggestions"
         @Volatile private var instance: BrowserPrefs? = null
         fun get(context: Context): BrowserPrefs =
             instance ?: synchronized(this) { instance ?: BrowserPrefs(context).also { instance = it } }
