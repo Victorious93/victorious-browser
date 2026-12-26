@@ -253,6 +253,21 @@ fun TabbedBrowserScreen(
     val lockPrivateTabs by browserPrefs.lockPrivateTabs.collectAsState()
     val searchSuggestionsEnabled by browserPrefs.searchSuggestions.collectAsState()
     var showQrScanner by remember { mutableStateOf(false) }
+    val translateTargetLang by browserPrefs.translateTargetLang.collectAsState()
+    val customTranslateUrl by browserPrefs.customTranslateUrl.collectAsState()
+    val dohProvider by browserPrefs.dohProvider.collectAsState()
+    val dohCustomUrl by browserPrefs.dohCustomUrl.collectAsState()
+    var activePdfSource by remember { mutableStateOf<PdfSource?>(null) }
+    var pendingPdfDownload by remember { mutableStateOf<Triple<String, String?, String?>?>(null) }
+    var showTranslateDialog by remember { mutableStateOf(false) }
+    var showDohDialog by remember { mutableStateOf(false) }
+
+    val pdfPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = PdfViewerLogic.safeFileName(uri.lastPathSegment, fallback = "document.pdf")
+            activePdfSource = PdfSource.LocalUri(uri = uri, displayName = name)
+        }
+    }
     val privateUnlocked by PrivateTabLockManager.unlocked.collectAsState()
     val privateLockError by PrivateTabLockManager.lastError.collectAsState()
     val groups by tabStore.groups.collectAsState()
@@ -676,7 +691,11 @@ fun TabbedBrowserScreen(
                 createWindow = { gesture, msg -> handleCreateWindow(gesture, msg) },
             )
             setDownloadListener { dUrl, ua, disposition, mime, _ ->
-                startDownloadImpl(dUrl, ua, disposition, mime)
+                if (URLUtil.isNetworkUrl(dUrl) && PdfViewerLogic.isPdfMimeOrUrl(dUrl, mime, disposition)) {
+                    pendingPdfDownload = Triple(dUrl, ua, disposition)
+                } else {
+                    startDownloadImpl(dUrl, ua, disposition, mime)
+                }
             }
             setOnLongClickListener { v ->
                 val wv = v as WebView
@@ -1307,6 +1326,8 @@ fun TabbedBrowserScreen(
                         item("Find in page") { showFind = true }
                         item("Voice search") { launchVoiceSearch() }
                         item("Scan QR code") { launchQrScanner() }
+                        item("Open PDF…") { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
+                        item("Translate page", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) { showTranslateDialog = true }
                         item("Share link") { shareUrl() }
                         item("Copy link") { copyUrl() }
                         item("Check this link", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) {
@@ -1344,6 +1365,7 @@ fun TabbedBrowserScreen(
                         item("Recon tools ▸", keepOpen = true) { menuRecon = true }
                         item("Search engine: ${searchEngine.label}") { showEngineDialog = true }
                         item(if (searchSuggestionsEnabled) "Search suggestions: on" else "Search suggestions: off") { browserPrefs.setSearchSuggestions(!searchSuggestionsEnabled) }
+                        item("Encrypted DNS: ${dohProvider.label}") { showDohDialog = true }
                         item("Fleet tools…") { showTools = true }
                     } else {
                         item("◂ Back", keepOpen = true) { menuRecon = false }
@@ -1873,6 +1895,72 @@ fun TabbedBrowserScreen(
             onDismiss = { showEngineDialog = false },
             searchSuggestionsEnabled = searchSuggestionsEnabled,
             onToggleSearchSuggestions = { browserPrefs.setSearchSuggestions(it) },
+        )
+    }
+
+    pendingPdfDownload?.let { (pdfUrl, pdfUa, pdfDisp) ->
+        val pdfFileName = PdfViewerLogic.safeFileName(pdfUrl, pdfDisp)
+        PdfLinkChoiceDialog(
+            url = pdfUrl,
+            fileName = pdfFileName,
+            onViewInBrowser = {
+                pendingPdfDownload = null
+                activePdfSource = PdfSource.RemoteUrl(
+                    url = pdfUrl,
+                    displayName = pdfFileName,
+                    userAgent = pdfUa,
+                    isPrivateTab = activeTab?.incognito == true,
+                )
+            },
+            onDownloadFile = {
+                pendingPdfDownload = null
+                startDownloadImpl(pdfUrl, pdfUa, pdfDisp, "application/pdf")
+            },
+            onDismiss = { pendingPdfDownload = null },
+        )
+    }
+
+    activePdfSource?.let { source ->
+        PdfViewerDialog(
+            source = source,
+            onDownloadInstead = { url ->
+                startDownloadImpl(url, activeId?.let { webViews[it]?.settings?.userAgentString }, null, "application/pdf")
+            },
+            onDismiss = { activePdfSource = null },
+        )
+    }
+
+    if (showTranslateDialog) {
+        TranslatePageDialog(
+            currentUrl = currentUrl(),
+            targetLangCode = translateTargetLang,
+            customLibreTranslateUrl = customTranslateUrl,
+            onSelectTargetLang = { browserPrefs.setTranslateTargetLang(it) },
+            onSaveCustomLibreTranslateUrl = { browserPrefs.setCustomTranslateUrl(it) },
+            onOpenTranslateUrl = { url, newTab -> doOpenUrl(url, newTab = newTab) },
+            onExtractPageText = { cb ->
+                val wv = activeId?.let { webViews[it] }
+                if (wv == null) {
+                    cb("")
+                } else {
+                    wv.evaluateJavascript(PageTranslateLogic.extractPageTextScript()) { raw ->
+                        cb(PageTranslateLogic.decodeJsStringResult(raw))
+                    }
+                }
+            },
+            onCopyText = { text -> copyText(text) },
+            onDismiss = { showTranslateDialog = false },
+        )
+    }
+
+    if (showDohDialog) {
+        DohSettingsDialog(
+            currentProvider = dohProvider,
+            currentCustomUrl = dohCustomUrl,
+            proxyRunning = proxyOn,
+            onSelectProvider = { browserPrefs.setDohProvider(it) },
+            onSaveCustomUrl = { browserPrefs.setDohCustomUrl(it) },
+            onDismiss = { showDohDialog = false },
         )
     }
 
