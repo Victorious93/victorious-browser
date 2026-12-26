@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -74,7 +76,7 @@ internal fun FaviconOrLetter(favicon: Bitmap?, label: String, size: Int = 16) {
     }
 }
 
-/** Full tab switcher: 2-column grid of cards with favicon/title/URL. */
+/** Full tab switcher: grouped normal tabs, ungrouped normal tabs, and separate private tabs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TabSwitcherSheet(
@@ -88,36 +90,341 @@ internal fun TabSwitcherSheet(
     onNewPrivate: () -> Unit = {},
     onCloseOthers: () -> Unit,
     onCloseAll: () -> Unit,
+    groups: List<TabGroup> = emptyList(),
+    privateTabsLocked: Boolean = false,
+    onUnlockPrivate: () -> Unit = {},
+    onCreateGroup: (String, TabGroupColor, List<String>) -> Unit = { _, _, _ -> },
+    onRenameGroup: (String, String) -> Unit = { _, _ -> },
+    onRecolorGroup: (String, TabGroupColor) -> Unit = { _, _ -> },
+    onToggleGroupCollapsed: (String) -> Unit = {},
+    onDeleteGroup: (String) -> Unit = {},
+    onAssignTabToGroup: (String, String?) -> Unit = { _, _ -> },
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+    var showCreateGroupForTab by remember { mutableStateOf<String?>(null) }
+    var showCreateGroupDialog by remember { mutableStateOf(false) }
+    var editingGroup by remember { mutableStateOf<TabGroup?>(null) }
+    var assignGroupTab by remember { mutableStateOf<BrowserTab?>(null) }
+
+    val normalTabs = remember(tabs) { tabs.filterNot { it.incognito } }
+    val privateTabs = remember(tabs) { tabs.filter { it.incognito } }
+    val validGroupIds = remember(groups) { groups.map { it.id }.toSet() }
+    val ungroupedTabs = remember(normalTabs, validGroupIds) {
+        normalTabs.filter { it.groupId == null || it.groupId !in validGroupIds }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = state,
+        containerColor = Color(0xFF0B0F1A),
+    ) {
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SheetTitle("Tabs (${tabs.size})")
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onNewTab) { Text("＋ New tab", color = NeonCyan) }
+                TextButton(onClick = { showCreateGroupForTab = null; showCreateGroupDialog = true }) {
+                    Text("＋ Group", color = NeonCyan)
+                }
+                TextButton(onClick = onNewTab) { Text("＋ Tab", color = NeonCyan) }
                 TextButton(onClick = onNewPrivate) { Text("Private", color = NeonMagenta) }
             }
             Row {
                 TextButton(onClick = onCloseOthers, enabled = tabs.size > 1) { Text("Close others", color = NeonMagenta) }
                 TextButton(onClick = onCloseAll, enabled = tabs.isNotEmpty()) { Text("Close all", color = NeonMagenta) }
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.heightIn(max = 520.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 540.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(tabs, key = { it.id }) { tab ->
-                    val active = tab.id == activeId
+                // 1. Named tab groups (normal tabs only)
+                items(groups, key = { "group-${it.id}" }) { group ->
+                    val accent = Color(group.color.argb)
+                    val groupTabs = normalTabs.filter { it.groupId == group.id }
                     Column(
                         Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .padding(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleGroupCollapsed(group.id) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(accent),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${group.name} (${groupTabs.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = if (group.collapsed) "▸" else "▾",
+                                color = accent,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                            Text(
+                                text = "Edit",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NeonCyan,
+                                modifier = Modifier
+                                    .clickable { editingGroup = group }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                            Text(
+                                text = "✕",
+                                color = NeonMagenta,
+                                modifier = Modifier
+                                    .clickable { onDeleteGroup(group.id) }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
+                        if (!group.collapsed) {
+                            Spacer(Modifier.height(6.dp))
+                            if (groupTabs.isEmpty()) {
+                                Text(
+                                    "No tabs in this group yet. Tap “+ Group” on any normal tab to add it.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            } else {
+                                TabCardGrid(
+                                    tabs = groupTabs,
+                                    activeId = activeId,
+                                    favicons = favicons,
+                                    accentOverride = accent,
+                                    onSelect = onSelect,
+                                    onClose = onClose,
+                                    groupActionLabel = "Ungroup",
+                                    onGroupAction = { tab -> onAssignTabToGroup(tab.id, null) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. Ungrouped normal tabs
+                if (ungroupedTabs.isNotEmpty()) {
+                    if (groups.isNotEmpty() || privateTabs.isNotEmpty()) {
+                        item(key = "header-ungrouped") {
+                            Text(
+                                "Ungrouped tabs (${ungroupedTabs.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp, start = 4.dp),
+                            )
+                        }
+                    }
+                    item(key = "grid-ungrouped") {
+                        TabCardGrid(
+                            tabs = ungroupedTabs,
+                            activeId = activeId,
+                            favicons = favicons,
+                            accentOverride = null,
+                            onSelect = onSelect,
+                            onClose = onClose,
+                            groupActionLabel = "+ Group",
+                            onGroupAction = { tab -> assignGroupTab = tab },
+                        )
+                    }
+                }
+
+                // 3. Private tabs (always separate from normal tab groups)
+                if (privateTabs.isNotEmpty()) {
+                    item(key = "header-private") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+                        ) {
+                            Text(
+                                "Private tabs (${privateTabs.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NeonMagenta,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Not grouped",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (privateTabsLocked) {
+                        item(key = "private-locked-banner") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, NeonMagenta.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                    .background(NeonMagenta.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+                                    .clickable { onUnlockPrivate() }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Private tabs are locked",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = NeonMagenta,
+                                    )
+                                    Text(
+                                        "Tap to unlock ${privateTabs.size} private tab(s) with fingerprint or screen lock.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text("Unlock", color = NeonCyan, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    } else {
+                        item(key = "grid-private") {
+                            TabCardGrid(
+                                tabs = privateTabs,
+                                activeId = activeId,
+                                favicons = favicons,
+                                accentOverride = NeonMagenta,
+                                onSelect = onSelect,
+                                onClose = onClose,
+                                groupActionLabel = null,
+                                onGroupAction = null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateGroupDialog) {
+        TabGroupEditorDialog(
+            title = "New tab group",
+            initialName = "",
+            initialColor = TabGroupColor.CYAN,
+            confirmLabel = "Create",
+            onDismiss = { showCreateGroupDialog = false; showCreateGroupForTab = null },
+            onConfirm = { name, color ->
+                val tabIds = listOfNotNull(showCreateGroupForTab)
+                onCreateGroup(name, color, tabIds)
+                showCreateGroupDialog = false
+                showCreateGroupForTab = null
+            },
+        )
+    }
+
+    editingGroup?.let { group ->
+        TabGroupEditorDialog(
+            title = "Edit tab group",
+            initialName = group.name,
+            initialColor = group.color,
+            confirmLabel = "Save",
+            onDismiss = { editingGroup = null },
+            onConfirm = { name, color ->
+                if (name.isNotBlank()) onRenameGroup(group.id, name)
+                onRecolorGroup(group.id, color)
+                editingGroup = null
+            },
+        )
+    }
+
+    assignGroupTab?.let { tab ->
+        AlertDialog(
+            onDismissRequest = { assignGroupTab = null },
+            containerColor = Color(0xFF0B0F1A),
+            title = { Text("Add to tab group", color = NeonCyan) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (groups.isEmpty()) {
+                        Text(
+                            "No groups yet. Create one for “${tabLabel(tab)}”.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        groups.forEach { g ->
+                            val c = Color(g.color.argb)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onAssignTabToGroup(tab.id, g.id)
+                                        assignGroupTab = null
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(c))
+                                Spacer(Modifier.width(8.dp))
+                                Text(g.name, color = c, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCreateGroupForTab = tab.id
+                    assignGroupTab = null
+                    showCreateGroupDialog = true
+                }) { Text("＋ New group", color = NeonCyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { assignGroupTab = null }) { Text("Cancel", color = NeonMagenta) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TabCardGrid(
+    tabs: List<BrowserTab>,
+    activeId: String?,
+    favicons: SnapshotStateMap<String, Bitmap?>,
+    accentOverride: Color?,
+    onSelect: (String) -> Unit,
+    onClose: (String) -> Unit,
+    groupActionLabel: String?,
+    onGroupAction: ((BrowserTab) -> Unit)?,
+) {
+    val rows = remember(tabs) { tabs.chunked(2) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pair.forEach { tab ->
+                    val active = tab.id == activeId
+                    val borderColor = when {
+                        active -> NeonCyan
+                        accentOverride != null -> accentOverride.copy(alpha = 0.55f)
+                        else -> MaterialTheme.colorScheme.outline
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
                             .border(
                                 if (active) 2.dp else 1.dp,
-                                if (active) NeonCyan else MaterialTheme.colorScheme.outline,
+                                borderColor,
                                 RoundedCornerShape(10.dp),
                             )
-                            .background(if (active) NeonCyan.copy(alpha = 0.10f) else Color.Transparent, RoundedCornerShape(10.dp))
+                            .background(
+                                if (active) NeonCyan.copy(alpha = 0.12f) else Color(0xFF121626),
+                                RoundedCornerShape(10.dp),
+                            )
                             .clickable { onSelect(tab.id) }
                             .padding(10.dp),
                     ) {
@@ -148,11 +455,82 @@ internal fun TabSwitcherSheet(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (groupActionLabel != null && onGroupAction != null && !tab.incognito) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = groupActionLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NeonCyan,
+                                modifier = Modifier
+                                    .border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                    .clickable { onGroupAction(tab) }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
                     }
+                }
+                if (pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }
     }
+}
+
+@Composable
+private fun TabGroupEditorDialog(
+    title: String,
+    initialName: String,
+    initialColor: TabGroupColor,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, TabGroupColor) -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var color by remember { mutableStateOf(initialColor) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0B0F1A),
+        title = { Text(title, color = NeonCyan) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Group name") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TabGroupColor.entries.forEach { preset ->
+                        val c = Color(preset.argb)
+                        val selected = preset == color
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .border(
+                                    width = if (selected) 3.dp else 1.dp,
+                                    color = if (selected) Color.White else c.copy(alpha = 0.5f),
+                                    shape = CircleShape,
+                                )
+                                .clickable { color = preset },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name, color) }) { Text(confirmLabel, color = NeonCyan) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = NeonMagenta) }
+        },
+    )
 }
 
 /** Bookmarks with search, open / new tab / remove. */
