@@ -476,6 +476,14 @@ proxy creds / certs; `config.import` needs on-device approval and **never**
 auto-enables external control. Error categories: `invalid_parameters`,
 `not_paired`, `not_found`, `proxy_error`, `internal`, `requires_confirm`.
 
+**Blocker and sandbox ops.** The controller can also read the tracker & ad blocker
+state (`browser.blocker.status`) and turn it on or off (`browser.blocker.set`),
+list sandboxes (`browser.sandbox.list`), and open a URL inside a sandbox
+(`browser.sandbox.open`). Deleting a sandbox (`browser.sandbox.delete`) also
+deletes its cookies and storage, so it always asks for your approval first with
+the same Approve/Reject prompt as page clicks. Private-tab and embed-viewer
+profiles are never listed or opened through the bridge.
+
 ## Fleet Panels & Mesh
 
 **What it does.** **Fleet panels** (Fleet tools → Fleet panels) lists the owner's own locally-hosted / fleet web

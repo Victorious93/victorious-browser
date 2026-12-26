@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
     private val pendingOpenUrl = mutableStateOf<String?>(null)
+    private val pendingOpenSandbox = mutableStateOf<Pair<String, String>?>(null)
     private val pendingPreviewUrls = mutableStateOf<List<String>?>(null)
     private val pendingLinkCheck = mutableStateOf(0)
     private val pendingLookup = mutableStateOf(0)
@@ -86,6 +87,8 @@ class MainActivity : ComponentActivity() {
                 VictoriousBrowserApp(
                     pendingOpenUrl = pendingOpenUrl.value,
                     onPendingConsumed = { pendingOpenUrl.value = null },
+                    pendingOpenSandbox = pendingOpenSandbox.value,
+                    onPendingSandboxConsumed = { pendingOpenSandbox.value = null },
                     pendingPreviewUrls = pendingPreviewUrls.value,
                     onPreviewConsumed = { pendingPreviewUrls.value = null },
                     linkCheckSignal = pendingLinkCheck.value,
@@ -120,8 +123,16 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         consumeSharedLink(intent)
         val url = intent.getStringExtra(BridgeDispatcher.EXTRA_OPEN_URL) ?: return
-        pendingOpenUrl.value = url
+        val sandbox = intent.getStringExtra(BridgeDispatcher.EXTRA_OPEN_SANDBOX)
         intent.removeExtra(BridgeDispatcher.EXTRA_OPEN_URL)
+        intent.removeExtra(BridgeDispatcher.EXTRA_OPEN_SANDBOX)
+        if (sandbox != null && com.victorious.browser.bridge.SandboxBridgeAccess.isExposedId(sandbox) &&
+            (url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true))
+        ) {
+            pendingOpenSandbox.value = sandbox to url
+            return
+        }
+        pendingOpenUrl.value = url
     }
 
     /**
@@ -221,6 +232,9 @@ internal sealed class AppDestination {
 fun VictoriousBrowserApp(
     pendingOpenUrl: String? = null,
     onPendingConsumed: () -> Unit = {},
+    /** Bridge browser.sandbox.open: (sandboxId, http(s) url) to open in that sandbox. */
+    pendingOpenSandbox: Pair<String, String>? = null,
+    onPendingSandboxConsumed: () -> Unit = {},
     pendingPreviewUrls: List<String>? = null,
     onPreviewConsumed: () -> Unit = {},
     /** Bumped each time a link arrives through the "Check link" share target. */
@@ -262,6 +276,9 @@ fun VictoriousBrowserApp(
                 is BridgeCommandBus.Command.OpenUrl -> {
                     openUrl(cmd.url)
                 }
+                is BridgeCommandBus.Command.OpenSandbox -> {
+                    openTool(AppDestination.SandboxBrowser(url = cmd.url, sandbox = cmd.sandbox))
+                }
             }
         }
     }
@@ -283,6 +300,11 @@ fun VictoriousBrowserApp(
         val url = pendingOpenUrl ?: return@LaunchedEffect
         openUrl(url)
         onPendingConsumed()
+    }
+    LaunchedEffect(pendingOpenSandbox) {
+        val target = pendingOpenSandbox ?: return@LaunchedEffect
+        openTool(AppDestination.SandboxBrowser(url = target.second, sandbox = target.first))
+        onPendingSandboxConsumed()
     }
 
     val pendingPageAction by PageActionGate.pending.collectAsState()
