@@ -97,15 +97,15 @@ fun ExportScreen(
             Column(Modifier.padding(12.dp)) {
                 Text("HTTP sink", style = MaterialTheme.typography.titleSmall, color = NeonCyan)
                 Text(
-                    "Endpoint URL + optional bearer token. Empty by default — the exact " +
-                        "API path/auth must be confirmed with the receiving tool's owner.",
+                    "Endpoint URL + optional bearer token. Empty by default. For Pentest-Swarm-AI, " +
+                        "use its address plus /api/v1/fleet/exports and its server API key as the token.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Endpoint URL (e.g. http://127.0.0.1:PORT/ingest)") },
+                    label = { Text("Endpoint URL (e.g. http://127.0.0.1:PORT/api/v1/fleet/exports)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

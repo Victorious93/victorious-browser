@@ -14,13 +14,17 @@ import java.net.URL
  * Redirects are never followed, so the bearer token and payload are not replayed to a
  * different location. Response bodies are read only up to [MAX_RESPONSE_BYTES].
  *
- * Status: EXPERIMENTAL. The contract below is unconfirmed, so the UI labels this sink as such.
- *
- * TODO(contract): The exact request path, headers and body shape expected by
- * HackerAI-Commander and Pentest-Swarm-AI are NOT confirmed. The full endpoint
- * URL and auth token are user-supplied via [ExportSettings]; this sink just
- * POSTs the generic payload as `application/json`. Confirm the real contract
- * with those tools' owners before relying on it in production.
+ * Contract (ROADMAP B5): Pentest-Swarm-AI accepts this sink's request as-is at
+ * `POST /api/v1/fleet/exports`, verified from its source at
+ * Victorious93/Pentest-Swarm-AI@b4e7fd5 (`internal/api/fleet_exports.go`,
+ * `internal/api/server.go`). It accepts `Authorization: Bearer <token>` (or
+ * `X-API-Key`), takes the schema v1 JSON body, and answers `201 Created` with
+ * `{ id, source, schemaVersion, receivedAt, counts }`; a missing or wrong key
+ * gets `401` with `{ "error": { "code": "UNAUTHORIZED", "message": ... } }`.
+ * HackerAI-Commander still has no HTTP receiver for this export.
+ * The full endpoint URL and auth token are user-supplied via [ExportSettings].
+ * The UI label still says "experimental" because no live Pentest-Swarm-AI
+ * server or phone has been tested end to end yet.
  */
 class HttpFleetSink(
     private val endpointUrl: String,
@@ -50,8 +54,7 @@ class HttpFleetSink(
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
             // Never follow redirects: a redirect would replay the bearer token and the
-            // evidence payload to another location, and fixed-length streaming mode
-            // cannot retry a redirected request.
+            // evidence payload to another location.
             c.instanceFollowRedirects = false
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -59,7 +62,9 @@ class HttpFleetSink(
             if (bearerToken.isNotBlank()) {
                 c.setRequestProperty("Authorization", "Bearer $bearerToken")
             }
-            c.setFixedLengthStreamingMode(body.size)
+            // No fixed-length streaming mode: in streaming mode HttpURLConnection cannot
+            // retry after a 401 and hands back no error body, which would hide the
+            // receiver's UNAUTHORIZED reply. Buffering keeps the 401 body readable.
             c.outputStream.use { it.write(body) }
             val code = c.responseCode
             val stream = if (code >= 400) c.errorStream else c.inputStream

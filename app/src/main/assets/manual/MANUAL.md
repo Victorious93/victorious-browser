@@ -278,10 +278,16 @@ user-configured local/mesh endpoint, or a share-sheet / clipboard fallback.
 Scanner screens). Configure the sink URL + optional bearer token, preview the
 dry-run JSON, then send.
 
+**Pentest-Swarm-AI.** Set the endpoint to the Pentest-Swarm-AI server address plus
+`/api/v1/fleet/exports` (for example `http://127.0.0.1:PORT/api/v1/fleet/exports`)
+and put that server's API key in the bearer token field. A successful send shows
+`Sent (HTTP 201)` with the stored export id; a wrong or missing key shows `HTTP 401`.
+HackerAI-Commander has no HTTP receiver for this export yet.
+
 **Safety.** Secret stripping drops cookies, Authorization / Proxy-Authorization,
 API keys and any password/token/secret/session/cert/key-like field before export —
 **no secrets ever leave the device.** Off by default and empty until configured;
-the receiving fleet-API contract is user-supplied, not bundled.
+the endpoint URL and token are entered by you, not bundled.
 
 ## Metasploit Console
 

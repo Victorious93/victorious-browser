@@ -13,9 +13,11 @@ import org.json.JSONObject
  * stripped during normalization (see [SecretStripper]) and must never appear
  * here.
  *
- * NOTE: the exact wire contract expected by HackerAI-Commander / Pentest-Swarm-AI
- * is NOT confirmed. This shape is a clean generic default; the receiving endpoint
- * must be supplied/confirmed by the user. See README + [com.victorious.browser.export.HttpFleetSink].
+ * Pentest-Swarm-AI accepts this schema v1 shape as-is at `POST /api/v1/fleet/exports`
+ * (verified from Victorious93/Pentest-Swarm-AI@b4e7fd5): `exportedAt` is Unix epoch
+ * milliseconds, `endpoints[].params` is a string-to-string map, `headers` is optional,
+ * and `statusCode` may be null. HackerAI-Commander still has no HTTP receiver for it.
+ * See [com.victorious.browser.export.HttpFleetSink].
  */
 const val EXPORT_SOURCE = "com.victorious.browser"
 
