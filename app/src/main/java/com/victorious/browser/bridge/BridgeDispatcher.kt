@@ -5,6 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import com.victorious.browser.MainActivity
+import com.victorious.browser.browser.privacy.PrivacySettings
+import com.victorious.browser.browser.privacy.PrivacyStats
+import com.victorious.browser.browser.privacy.TrackerCategory
+import com.victorious.browser.browser.privacy.TrackerList
 import com.victorious.browser.inspect.CaptureStore
 import com.victorious.browser.inspect.LocalProxyService
 import com.victorious.browser.panels.PanelStore
@@ -38,6 +42,11 @@ class BridgeDispatcher(private val context: Context) {
                 BridgeProtocol.OP_PAGE_CLICK -> pageClick(req)
                 BridgeProtocol.OP_PAGE_TYPE -> pageType(req)
                 BridgeProtocol.OP_PAGE_SUBMIT -> pageSubmit(req)
+                BridgeProtocol.OP_BLOCKER_STATUS -> blockerStatus(req)
+                BridgeProtocol.OP_BLOCKER_SET -> blockerSet(req)
+                BridgeProtocol.OP_SANDBOX_LIST -> sandboxList(req)
+                BridgeProtocol.OP_SANDBOX_OPEN -> sandboxOpen(req)
+                BridgeProtocol.OP_SANDBOX_DELETE -> sandboxDelete(req)
                 else -> BridgeCodec.err(
                     req.id,
                     BridgeErrorCategory.INVALID_PARAMETERS,
@@ -956,8 +965,209 @@ class BridgeDispatcher(private val context: Context) {
         }
     }
 
+    // ---- Ad/tracker blocker + tab sandbox ops -------------------------------------------------
+
+    private fun unknownParams(req: BridgeRequest, allowed: Set<String>): BridgeResponse? {
+        val extra = req.params.keys().asSequence().filter { it !in allowed }.sorted().toList()
+        if (extra.isEmpty()) return null
+        return BridgeCodec.err(
+            req.id,
+            BridgeErrorCategory.INVALID_PARAMETERS,
+            "unknown parameter(s) for ${req.op}: ${extra.joinToString(",") { it.take(40) }}",
+        )
+    }
+
+    private fun blockerStatusJson(): JSONObject {
+        val privacy = PrivacySettings.get(context)
+        val pages = PrivacyStats.pages.value.values
+        val bundledByCategory = JSONObject()
+        TrackerCategory.values().forEach { c ->
+            bundledByCategory.put(c.name.lowercase(), TrackerList.HOSTS[c].orEmpty().size)
+        }
+        val updateCount = context.applicationContext
+            .getSharedPreferences("tracker_list_update", Context.MODE_PRIVATE)
+            .getInt("count", 0)
+        return JSONObject()
+            .put("enabled", privacy.blockTrackers.value)
+            .put(
+                "stats",
+                JSONObject()
+                    .put("sessionBlocked", PrivacyStats.sessionBlocked.value)
+                    .put("pagesTracked", pages.size)
+                    .put("blockedOnTrackedPages", pages.sumOf { it.blockedCount })
+                    .put("observedOnTrackedPages", pages.sumOf { it.observedCount }),
+            )
+            .put(
+                "rules",
+                JSONObject()
+                    .put("source", "bundled_host_suffix_list")
+                    .put("bundledHosts", TrackerList.HOSTS.values.sumOf { it.size })
+                    .put("bundledByCategory", bundledByCategory)
+                    .put("updateHosts", updateCount)
+                    .put("thirdPartyOnly", true),
+            )
+            .put("allowlistCount", privacy.allowlist.value.size)
+    }
+
+    private fun blockerStatus(req: BridgeRequest): BridgeResponse =
+        BridgeCodec.ok(req.id, blockerStatusJson())
+
+    private fun blockerSet(req: BridgeRequest): BridgeResponse {
+        unknownParams(req, setOf("enabled"))?.let { return it }
+        if (!req.params.has("enabled") || req.params.get("enabled") !is Boolean) {
+            return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "enabled:bool required")
+        }
+        val enabled = req.params.getBoolean("enabled")
+        PrivacySettings.get(context).setBlockTrackers(enabled)
+        return BridgeCodec.ok(req.id, blockerStatusJson().put("accepted", true))
+    }
+
+    private fun sandboxEntry(name: String): JSONObject = JSONObject()
+        .put("id", name)
+        .put("name", name)
+        .put("isolated", true)
+        .put("storagePolicy", "isolated_profile")
+        .put("isDefault", false)
+
+    private fun sandboxList(req: BridgeRequest): BridgeResponse {
+        val access = SandboxBridgeRuntime.access
+        val supported = access.isSupported()
+        val names = if (supported) SandboxBridgeAccess.visibleNames(access.list()) else emptyList()
+        val shown = names.take(BridgeProtocol.MAX_SANDBOXES_LISTED)
+        val arr = JSONArray()
+        shown.forEach { arr.put(sandboxEntry(it)) }
+        return BridgeCodec.ok(
+            req.id,
+            JSONObject()
+                .put("supported", supported)
+                .put("count", shown.size)
+                .put("total", names.size)
+                .put("truncated", names.size > shown.size)
+                .put("defaultProfile", "Default")
+                .put("sandboxes", arr),
+        )
+    }
+
+    /** Returns the validated sandbox id, or an error response. */
+    private fun resolveSandbox(req: BridgeRequest): Pair<String?, BridgeResponse?> {
+        val raw = req.params.opt("sandboxId")
+        if (raw !is String) {
+            return null to BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "sandboxId:string required")
+        }
+        val id = raw.trim()
+        if (id.isEmpty() || !SandboxBridgeAccess.isExposedId(id)) {
+            return null to BridgeCodec.err(
+                req.id,
+                BridgeErrorCategory.INVALID_PARAMETERS,
+                "sandboxId must be 1-${BridgeProtocol.MAX_SANDBOX_ID_CHARS} letters, digits, '-' or '_'",
+            )
+        }
+        val access = SandboxBridgeRuntime.access
+        if (!access.isSupported()) {
+            return null to BridgeCodec.err(req.id, BridgeErrorCategory.NOT_FOUND, "sandboxes not supported on this WebView")
+        }
+        if (id !in SandboxBridgeAccess.visibleNames(access.list())) {
+            return null to BridgeCodec.err(req.id, BridgeErrorCategory.NOT_FOUND, "unknown sandboxId: $id")
+        }
+        return id to null
+    }
+
+    private fun sandboxOpen(req: BridgeRequest): BridgeResponse {
+        unknownParams(req, setOf("sandboxId", "url"))?.let { return it }
+        val url = if (req.params.has("url")) {
+            val raw = req.params.opt("url")
+            if (raw !is String) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "missing or invalid url")
+            }
+            val u = raw.trim()
+            if (u.isEmpty() || u.length > PageDomScripts.MAX_URL_CHARS || !isValidHttpUrl(u)) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "missing or invalid url")
+            }
+            u
+        } else {
+            DEFAULT_SANDBOX_URL
+        }
+        val (id, err) = resolveSandbox(req)
+        if (err != null) return err
+        BridgeCommandBus.openSandbox(url, id!!)
+        val launch = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_URL, url)
+            putExtra(EXTRA_OPEN_SANDBOX, id)
+        }
+        context.startActivity(launch)
+        return BridgeCodec.ok(
+            req.id,
+            JSONObject().put("status", "opened").put("sandboxId", id).put("url", url),
+        )
+    }
+
+    private fun sandboxDelete(req: BridgeRequest): BridgeResponse {
+        unknownParams(req, setOf("sandboxId", "confirmId"))?.let { return it }
+        val (id, err) = resolveSandbox(req)
+        if (err != null) return err
+        val sandboxId = id!!
+
+        val confirmId = if (req.params.has("confirmId")) {
+            val raw = req.params.opt("confirmId")
+            if (raw !is String || raw.trim().isEmpty()) {
+                return BridgeCodec.err(req.id, BridgeErrorCategory.INVALID_PARAMETERS, "confirmId must be non-empty string")
+            }
+            raw.trim()
+        } else {
+            ""
+        }
+        val fingerprint = PageActionGate.computeFingerprint(
+            op = BridgeProtocol.OP_SANDBOX_DELETE,
+            tabId = "sandbox:$sandboxId",
+            ref = "delete",
+        )
+        if (confirmId.isEmpty()) {
+            val pending = PageActionGate.requestConfirmation(
+                op = BridgeProtocol.OP_SANDBOX_DELETE,
+                tabId = "sandbox:$sandboxId",
+                url = "",
+                summary = "Delete sandbox \"$sandboxId\" and all of its cookies and storage",
+                fingerprint = fingerprint,
+            )
+            return BridgeResponse(
+                id = req.id,
+                ok = false,
+                result = JSONObject()
+                    .put("confirmId", pending.confirmId)
+                    .put("op", pending.op)
+                    .put("sandboxId", sandboxId)
+                    .put("summary", pending.summary)
+                    .put("expiresAtMs", pending.expiresAtMs),
+                error = BridgeError(
+                    BridgeErrorCategory.REQUIRES_CONFIRM,
+                    "owner confirmation required for ${BridgeProtocol.OP_SANDBOX_DELETE}",
+                ),
+            )
+        }
+        val outcome = PageActionGate.consumeApproval(confirmId, fingerprint)
+        if (outcome != PageActionGate.ConsumeResult.APPROVED) {
+            return BridgeCodec.err(
+                req.id,
+                BridgeErrorCategory.REQUIRES_CONFIRM,
+                "${BridgeProtocol.OP_SANDBOX_DELETE} not confirmed: ${outcome.reason}",
+            )
+        }
+        if (!SandboxBridgeRuntime.access.delete(sandboxId)) {
+            return BridgeCodec.err(
+                req.id,
+                BridgeErrorCategory.INTERNAL,
+                "sandbox could not be deleted; close any browser tab using it first",
+            )
+        }
+        return BridgeCodec.ok(req.id, JSONObject().put("deleted", true).put("sandboxId", sandboxId))
+    }
+
     companion object {
         private const val TAG = "BridgeDispatcher"
         const val EXTRA_OPEN_URL = "com.victorious.browser.extra.OPEN_URL"
+        const val EXTRA_OPEN_SANDBOX = "com.victorious.browser.extra.OPEN_SANDBOX"
+        /** Same start page the Sandboxes screen uses when opening a sandbox. */
+        const val DEFAULT_SANDBOX_URL = "https://example.com"
     }
 }
