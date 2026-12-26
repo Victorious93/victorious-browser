@@ -14,7 +14,7 @@ data class Bookmark(val url: String, val title: String)
  * Persisted browser bookmarks. SharedPreferences + JSON, same singleton pattern
  * as [com.victorious.browser.userscript.UserScriptStore] / PanelStore. The pure
  * JSON codec ([encodeBookmarks] / [decodeBookmarks]) is unit-tested; the
- * Context-bound store itself is not (no other `*Store` of this shape is either).
+ * Context-bound store itself is not (no other *Store of this shape is either).
  */
 class BookmarkStore private constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -42,6 +42,19 @@ class BookmarkStore private constructor(context: Context) {
         return nowBookmarked
     }
 
+    /**
+     * Merges [candidates] into the store, skipping entries whose normalized URL already exists
+     * or is not a valid http(s) URL. Persists once.
+     */
+    fun importBookmarks(candidates: List<Bookmark>): BookmarkImportResult {
+        val (merged, result) = mergeImportedBookmarks(_bookmarks.value, candidates)
+        if (result.importedCount > 0) {
+            _bookmarks.value = merged
+            persist()
+        }
+        return result
+    }
+
     private fun persist() {
         prefs.edit().putString(KEY, encodeBookmarks(_bookmarks.value)).apply()
     }
@@ -57,6 +70,30 @@ class BookmarkStore private constructor(context: Context) {
                 instance ?: BookmarkStore(context).also { instance = it }
             }
     }
+}
+
+internal fun mergeImportedBookmarks(
+    existing: List<Bookmark>,
+    candidates: List<Bookmark>,
+): Pair<List<Bookmark>, BookmarkImportResult> {
+    val seenKeys = HashSet<String>(existing.size + candidates.size)
+    existing.forEach { bm ->
+        seenKeys.add(BookmarkHtmlCodec.normalizeWebUrl(bm.url) ?: bm.url.trim())
+    }
+    val added = ArrayList<Bookmark>()
+    var duplicates = 0
+    for (bm in candidates) {
+        val key = BookmarkHtmlCodec.normalizeWebUrl(bm.url) ?: continue
+        if (!seenKeys.add(key)) {
+            duplicates++
+            continue
+        }
+        added.add(Bookmark(bm.url.trim(), bm.title.ifBlank { bm.url.trim() }))
+    }
+    return (existing + added) to BookmarkImportResult(
+        importedCount = added.size,
+        duplicateCount = duplicates,
+    )
 }
 
 internal fun encodeBookmarks(list: List<Bookmark>): String {
