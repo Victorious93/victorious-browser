@@ -1,6 +1,9 @@
 package com.victorious.browser.browser
 
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -533,7 +536,7 @@ private fun TabGroupEditorDialog(
     )
 }
 
-/** Bookmarks with search, open / new tab / remove. */
+/** Bookmarks with search, open / new tab / remove, and Netscape HTML import/export. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookmarksSheet(
@@ -542,13 +545,72 @@ internal fun BookmarksSheet(
     onOpen: (Bookmark) -> Unit,
     onOpenNewTab: (Bookmark) -> Unit,
     onRemove: (Bookmark) -> Unit,
+    onImportBookmarks: (List<Bookmark>) -> BookmarkImportResult = { BookmarkImportResult(0, 0) },
 ) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
+    var ioStatus by remember { mutableStateOf<String?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        ioStatus = runCatching {
+            val html = context.contentResolver.openInputStream(uri)?.use {
+                BookmarkHtmlCodec.readBoundedUtf8(it)
+            } ?: return@runCatching "Could not read selected file."
+            val parsed = BookmarkHtmlCodec.parse(html)
+            if (parsed.tooLarge) {
+                "File is larger than 5 MB and was not imported."
+            } else {
+                val merged = onImportBookmarks(parsed.bookmarks)
+                val totalDupes = merged.duplicateCount + parsed.skippedInFileDuplicates
+                when {
+                    merged.importedCount == 0 && totalDupes > 0 ->
+                        "No new bookmarks imported ($totalDupes duplicates skipped)."
+                    merged.importedCount == 0 ->
+                        "No valid http(s) bookmarks found in that file."
+                    totalDupes > 0 ->
+                        "Imported ${merged.importedCount} bookmarks ($totalDupes duplicates skipped)."
+                    else ->
+                        "Imported ${merged.importedCount} bookmarks."
+                }
+            }
+        }.getOrElse { "Import failed: file could not be read." }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        ioStatus = runCatching {
+            val html = BookmarkHtmlCodec.export(bookmarks)
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(html.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: return@runCatching "Could not write to selected file."
+            "Exported ${bookmarks.size} bookmarks."
+        }.getOrElse { "Export failed: could not save file." }
+    }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            SheetTitle("Bookmarks")
-            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SheetTitle("Bookmarks")
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { importLauncher.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain", "*/*")) }) {
+                    Text("Import HTML", color = NeonCyan)
+                }
+                TextButton(
+                    onClick = { exportLauncher.launch("victorious-bookmarks.html") },
+                    enabled = bookmarks.isNotEmpty(),
+                ) {
+                    Text("Export HTML", color = NeonCyan)
+                }
+            }
+            if (!ioStatus.isNullOrBlank()) {
+                Text(
+                    ioStatus!!,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NeonCyan,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             OutlinedTextField(query, { query = it }, label = { Text("Search bookmarks") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             val filtered = bookmarks.filter {
                 query.isBlank() || it.url.contains(query, true) || it.title.contains(query, true)

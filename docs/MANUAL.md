@@ -93,6 +93,21 @@ not restored; each tab loads its last URL fresh.
   leave or background the app. If your device has no fingerprint or screen lock
   set up, the lock screen explains how to set one or turn the option off instead
   of crashing.
+- **Passwords (local encrypted vault).** Open **⋮ → Passwords** to view, search,
+  add, edit, or delete saved logins, toggle **Offer to save passwords**, and
+  manage sites in **Never save for these sites**. Saved logins are encrypted on
+  your device with Android Keystore AES-256-GCM and matched strictly by exact
+  site origin (`https://` sites and local/private/mesh `http://` panels only —
+  never public `http://` sites and never in private tabs). When you sign in on a
+  normal tab, a banner asks whether to save or update the password; when saved
+  logins exist for the current site, tap the **Fill login** chip to fill them.
+  Android system autofill services (such as Bitwarden, 1Password, or Google
+  Password Manager) are also enabled on the browser view.
+- **Bookmark HTML import & export.** Open **⋮ → Bookmarks** and tap **Import
+  HTML** to load standard Netscape Bookmark HTML files exported from Chrome,
+  Firefox, Brave, or Edge (duplicates and unsafe non-web links are skipped,
+  with a 5 MB file limit), or tap **Export HTML** to save your bookmarks as a
+  standard HTML file.
 
 **Recon chips.** **PROXY** appears while the intercepting proxy runs (tap it for
 history). The transport chip shows **HTTP · plain** for unencrypted pages or

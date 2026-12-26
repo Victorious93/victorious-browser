@@ -2,6 +2,7 @@ package com.victorious.browser.browser
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -65,5 +66,6 @@ fun applyVictoriousWebSettings(webView: WebView, desktopUserAgent: Boolean, text
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         settings.safeBrowsingEnabled = false // recon tool: do not phone home / block targets
+        webView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
     }
 }

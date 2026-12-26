@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.victorious.browser.evidence.EvidenceStore
 import com.victorious.browser.evidence.WebViewCapture
@@ -219,6 +220,13 @@ fun TabbedBrowserScreen(
     // Regular-browser chrome: bookmarks, overflow menu, find-in-page.
     val bookmarkStore = remember { BookmarkStore.get(appContext) }
     val bookmarks by bookmarkStore.bookmarks.collectAsState()
+    val passwordStore = remember { PasswordStore.get(appContext) }
+    val savedCredentials by passwordStore.credentials.collectAsState()
+    val neverSaveOrigins by passwordStore.neverSaveOrigins.collectAsState()
+    val savePasswordsEnabled by passwordStore.savePasswordsEnabled.collectAsState()
+    var showPasswords by remember { mutableStateOf(false) }
+    var pendingSaveProposal by remember { mutableStateOf<SavePromptProposal?>(null) }
+    var showFillPicker by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
@@ -569,6 +577,34 @@ fun TabbedBrowserScreen(
             // onPageStarted fallback in VictoriousWebViewClient covers the rest.
             UserScriptInjector.installAll(this, UserScriptStore.get(appContext).scripts.value)
             ExtensionEngine.attachBridgeIfNeeded(this)
+            if (!privateTab) {
+                addJavascriptInterface(
+                    object {
+                        @JavascriptInterface
+                        fun onCredentialsSubmitted(pageUrl: String?, username: String?, password: String?) {
+                            val pw = password.orEmpty()
+                            if (pw.isEmpty()) return
+                            post {
+                                val tab = tabStore.get(tabId) ?: return@post
+                                if (tab.incognito) return@post
+                                val activeOrigin = PasswordOriginPolicy.normalizeOrigin(tab.url)
+                                val submittedOrigin = PasswordOriginPolicy.normalizeOrigin(pageUrl)
+                                if (activeOrigin == null || activeOrigin != submittedOrigin) return@post
+                                val proposal = passwordStore.shouldOfferSave(
+                                    url = pageUrl,
+                                    username = username.orEmpty(),
+                                    password = pw,
+                                    isPrivateTab = false,
+                                )
+                                if (proposal != null) {
+                                    pendingSaveProposal = proposal
+                                }
+                            }
+                        }
+                    },
+                    PasswordFormScripts.BRIDGE_NAME,
+                )
+            }
             val netId = NetIdSettings.get(appContext)
             SpoofInjector.installDocumentStart(this, netId)
             SpoofInjector.applyUserAgent(this, netId.fingerprint.value)
@@ -595,6 +631,10 @@ fun TabbedBrowserScreen(
                             tabStore.get(tabId)?.incognito == true ||
                             isNewTabUrl(u) || u.equals("about:blank", ignoreCase = true)
                         if (!skipHistory) historyStore.record(u, title.orEmpty())
+                        val isPrivate = tabStore.get(tabId)?.incognito == true
+                        if (!isPrivate && passwordStore.savePasswordsEnabled.value && PasswordOriginPolicy.isOriginEligible(u)) {
+                            evaluateJavascript(PasswordFormScripts.formSubmitObserverScript(), null)
+                        }
                     }
                 },
                 onPageError = { errUrl, desc, code ->
@@ -1180,6 +1220,7 @@ fun TabbedBrowserScreen(
                         HorizontalDivider()
                         item("History") { showHistory = true }
                         item("Bookmarks") { showBookmarks = true }
+                        item("Passwords") { showPasswords = true }
                         item("Downloads") { showDownloads = true }
                         HorizontalDivider()
                         item("Find in page") { showFind = true }
@@ -1522,6 +1563,70 @@ fun TabbedBrowserScreen(
             onShowAll = { showTabSwitcher = true },
         )
 
+        val activeIsPrivate = activeTab?.incognito == true
+        val activeOrigin = remember(activeTab?.url, activeIsPrivate) {
+            if (activeIsPrivate) null else PasswordOriginPolicy.normalizeOrigin(activeTab?.url)
+        }
+        val matchingLogins = remember(savedCredentials, activeTab?.url, activeIsPrivate) {
+            if (activeIsPrivate) emptyList()
+            else passwordStore.matchesFor(activeTab?.url, isPrivateTab = false)
+        }
+        val visibleSaveProposal = pendingSaveProposal?.takeIf {
+            !activeIsPrivate && (activeOrigin == null || it.origin == activeOrigin)
+        }
+        fun triggerFillCredential(cred: SavedCredential) {
+            val id = activeId ?: return
+            val tab = tabStore.get(id) ?: return
+            if (tab.incognito) return
+            if (PasswordOriginPolicy.normalizeOrigin(tab.url) != cred.origin) return
+            val wv = webViews[id] ?: return
+            wv.evaluateJavascript(PasswordFormScripts.buildFillScript(cred.username, cred.password)) { raw ->
+                if (raw?.contains("no_password_field") == true) {
+                    Toast.makeText(appContext, "No password field found on this page", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        @Composable
+        fun PasswordBannersSection() {
+            if (visibleSaveProposal != null) {
+                SavePasswordBanner(
+                    proposal = visibleSaveProposal,
+                    onSave = {
+                        passwordStore.saveOrUpdate(
+                            originOrUrl = visibleSaveProposal.origin,
+                            username = visibleSaveProposal.username,
+                            password = visibleSaveProposal.password,
+                            existingId = visibleSaveProposal.existingId,
+                        )
+                        pendingSaveProposal = null
+                        Toast.makeText(appContext, if (visibleSaveProposal.isUpdate) "Password updated" else "Password saved", Toast.LENGTH_SHORT).show()
+                    },
+                    onNever = {
+                        passwordStore.addNeverSave(visibleSaveProposal.origin)
+                        pendingSaveProposal = null
+                    },
+                    onDismiss = { pendingSaveProposal = null },
+                )
+            }
+            if (!activeIsPrivate && matchingLogins.isNotEmpty() && !isNewTabUrl(activeTab?.url)) {
+                FillLoginChipBar(
+                    matches = matchingLogins,
+                    onFillSingle = { cred -> triggerFillCredential(cred) },
+                    onOpenPicker = { showFillPicker = true },
+                )
+            }
+            if (showFillPicker && matchingLogins.isNotEmpty()) {
+                FillLoginPickerDialog(
+                    matches = matchingLogins,
+                    onSelect = { cred ->
+                        showFillPicker = false
+                        triggerFillCredential(cred)
+                    },
+                    onDismiss = { showFillPicker = false },
+                )
+            }
+        }
+
         if (!bottomAddressBar) {
             AddressBarRow()
             SuggestionsBar()
@@ -1529,9 +1634,11 @@ fun TabbedBrowserScreen(
             FindInPageBar()
             LoadingProgressBar()
             AntiPhishBannerSection()
+            PasswordBannersSection()
             WebViewPane(Modifier.fillMaxWidth().weight(1f))
         } else {
             AntiPhishBannerSection()
+            PasswordBannersSection()
             WebViewPane(Modifier.fillMaxWidth().weight(1f))
             Column(
                 modifier = Modifier
@@ -1586,6 +1693,23 @@ fun TabbedBrowserScreen(
             onOpen = { bm -> showBookmarks = false; doOpenUrl(bm.url, newTab = false) },
             onOpenNewTab = { bm -> showBookmarks = false; doOpenUrl(bm.url, newTab = true) },
             onRemove = { bm -> bookmarkStore.remove(bm.url) },
+            onImportBookmarks = { candidates -> bookmarkStore.importBookmarks(candidates) },
+        )
+    }
+
+    if (showPasswords) {
+        PasswordsSheet(
+            credentials = savedCredentials,
+            neverSaveOrigins = neverSaveOrigins,
+            savePasswordsEnabled = savePasswordsEnabled,
+            onToggleSaveEnabled = { passwordStore.setSavePasswordsEnabled(it) },
+            onSaveCredential = { originOrUrl, username, password, existingId ->
+                passwordStore.saveOrUpdate(originOrUrl, username, password, existingId)
+            },
+            onDeleteCredential = { passwordStore.delete(it) },
+            onRemoveNeverSave = { passwordStore.removeNeverSave(it) },
+            onClearNeverSave = { passwordStore.clearNeverSave() },
+            onDismiss = { showPasswords = false },
         )
     }
 
