@@ -113,6 +113,13 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.swiperefreshlayout)
 
+    // Built-in QR scanner: CameraX (Apache-2.0) + ZXing Core (Apache-2.0, zero Play Services)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.zxing.core)
+
     // Network inspection layer (localhost proxy + local MITM certs)
     implementation(libs.littleproxy)
     implementation(libs.bouncycastle.bcpkix)
