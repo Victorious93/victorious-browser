@@ -26,7 +26,7 @@ Build: `./gradlew assembleDebug` -> `app/build/outputs/apk/debug/app-debug.apk`,
 - [ ] Headscale: list nodes and create a pre-auth key against a real server. With a public `http://` URL it must refuse; with `https://` or a LAN/ts.net address it must work.
 - [ ] URL scan with a valid VirusTotal key and a valid URLhaus Auth-Key (success paths).
 - [ ] Metasploit console against a real msfrpcd on the LAN (SSL and non-SSL); non-SSL to a public host must refuse.
-- [ ] Fleet export: against a real endpoint on LAN (works), and `http://` to a public host (refused). The request contract with HackerAI-Commander / Pentest-Swarm-AI is still unconfirmed; the sink is labelled experimental.
+- [ ] Fleet export: against a real endpoint on LAN (works), and `http://` to a public host (refused). The Pentest-Swarm-AI receiver `POST /api/v1/fleet/exports` is verified from its source (`b4e7fd5`) and covered by a loopback test, but not yet against a live server. HackerAI-Commander still has no HTTP receiver. The sink is labelled experimental.
 
 ## Release gate
 - [ ] All boxes above ticked or explicitly waived, then tag a pre-release.
