@@ -66,5 +66,5 @@ FleetBridgeService (bridge/)  ← droidcommand-AI controller, Messenger IPC, EXT
 2. ~~CI does not run the unit tests.~~ Fixed by B2: `android.yml` runs `assembleDebug` and `testDebugUnitTest`.
 3. **[Certain] No on-device or instrumented verification** for most features (ROADMAP B7, `docs/DEVICE_TEST_CHECKLIST.md`).
 4. ~~The living guide is stale.~~ Resolved by B4: `docs/VICTORIOUS_FRAMEWORK_GUIDE.md` is now a history note that points here and to ROADMAP.md.
-5. **[Certain]** `export/HttpFleetSink.kt` notes that the receiving contract in HackerAI-Commander and Pentest-Swarm-AI is not confirmed (ROADMAP B5).
+5. **[Certain]** `export/HttpFleetSink.kt` notes that the receiving contract in HackerAI-Commander and Pentest-Swarm-AI is not confirmed (ROADMAP B5). A check of Pentest-Swarm-AI (`5f74f9e`) and HackerAI-Commander (`4e0059b`) found no browser-export HTTP ingest endpoint in either, so B5 stays open until a shared receiver contract exists. The sink never follows redirects (so the bearer token and payload are not replayed elsewhere) and reads at most 4 KB of any response.
 6. **[Certain]** `ContentBlocker` uses a sample list unless the optional tracker-list update (PR #52) is turned on.
