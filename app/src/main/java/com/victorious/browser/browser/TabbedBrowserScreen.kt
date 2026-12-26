@@ -45,6 +45,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.fragment.app.FragmentActivity
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -231,6 +236,12 @@ fun TabbedBrowserScreen(
     val searchEngine by browserPrefs.searchEngine.collectAsState()
     val customSearchTemplate by browserPrefs.customSearchTemplate.collectAsState()
     val textZoom by browserPrefs.textZoom.collectAsState()
+    val bottomAddressBar by browserPrefs.bottomAddressBar.collectAsState()
+    val lockPrivateTabs by browserPrefs.lockPrivateTabs.collectAsState()
+    val privateUnlocked by PrivateTabLockManager.unlocked.collectAsState()
+    val privateLockError by PrivateTabLockManager.lastError.collectAsState()
+    val groups by tabStore.groups.collectAsState()
+    var pullRefreshing by remember { mutableStateOf(false) }
     val recentlyClosed by tabStore.recentlyClosed.collectAsState()
     val proxyOn by LocalProxyService.isRunning.collectAsState()
     var showHistory by remember { mutableStateOf(false) }
@@ -310,9 +321,13 @@ fun TabbedBrowserScreen(
         if (tabStore.count == 0) tabStore.openTab(HOME_URL)
     }
 
-    // Persist non-private tabs so a process kill restores URLs (not JS heap / back-forward).
-    LaunchedEffect(tabs, activeId) {
-        sessionStore.save(tabs, activeId)
+    // Persist non-private tabs and tab groups so a process kill restores URLs & groups.
+    LaunchedEffect(tabs, activeId, groups) {
+        sessionStore.save(tabs, activeId, groups)
+    }
+
+    LaunchedEffect(lockPrivateTabs) {
+        PrivateTabLockManager.setEnabled(lockPrivateTabs)
     }
 
     val activeTab = tabs.firstOrNull { it.id == activeId }
@@ -948,32 +963,42 @@ fun TabbedBrowserScreen(
         webViews.values.forEach { it.settings.textZoom = snapped }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        // Tab strip (quick switch) + tab-count button that opens the full switcher.
-        TabBar(
-            tabs = tabs,
-            activeId = activeId,
-            favicons = favicons,
-            onSelect = { tabStore.activate(it) },
-            onClose = { id -> destroyTab(id) },
-            onNewTab = { tabStore.openTab(HOME_URL) },
-            onShowAll = { showTabSwitcher = true },
-        )
+    val isPrivateTabLocked = activeTab?.incognito == true && lockPrivateTabs && !privateUnlocked
+    val fragmentActivity = context as? FragmentActivity
+    fun triggerPrivateUnlock() {
+        val act = fragmentActivity
+        if (act != null) {
+            PrivateTabLockManager.promptUnlock(act)
+        } else {
+            PrivateTabLockManager.onAuthFailed("Device authentication is unavailable in this host.")
+        }
+    }
+    LaunchedEffect(isPrivateTabLocked, activeId) {
+        if (isPrivateTabLocked) {
+            triggerPrivateUnlock()
+        }
+    }
+    val activeLoadingForPull = activeId?.let { loadingMap[it] } ?: false
+    LaunchedEffect(activeLoadingForPull, activeId) {
+        if (!activeLoadingForPull) pullRefreshing = false
+    }
 
-        // Address bar: suggestions from tabs/bookmarks/history; search vs URL.
+    val latestActiveUrl = rememberUpdatedState(activeTab?.url)
+    val latestActiveWebView = rememberUpdatedState(activeId?.let { webViews[it] })
+    val latestIsCrashed = rememberUpdatedState(activeId?.let { crashedTabs[it] } != null)
+    val latestIsLocked = rememberUpdatedState(isPrivateTabLocked)
+
+    @Composable
+    fun AddressBarRow() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 8.dp, vertical = if (bottomAddressBar) 4.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 Modifier
-                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .clip(CircleShape)
                     .clickable(onClick = { showTools = true })
                     .padding(4.dp),
             ) {
@@ -981,8 +1006,9 @@ fun TabbedBrowserScreen(
             }
             Spacer(Modifier.width(6.dp))
             OutlinedTextField(
-                value = urlBarText,
-                onValueChange = { urlBarText = it },
+                value = if (isPrivateTabLocked) "Private tab (locked)" else urlBarText,
+                onValueChange = { if (!isPrivateTabLocked) urlBarText = it },
+                enabled = !isPrivateTabLocked,
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { urlFocused = it.isFocused },
@@ -991,7 +1017,7 @@ fun TabbedBrowserScreen(
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
                 },
-                trailingIcon = if (urlFocused && urlBarText.isNotEmpty()) {
+                trailingIcon = if (!isPrivateTabLocked && urlFocused && urlBarText.isNotEmpty()) {
                     {
                         Text(
                             "✕",
@@ -1009,14 +1035,20 @@ fun TabbedBrowserScreen(
                 ),
                 label = { Text("Search ${searchEngine.label} or enter address") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { navigateTo(urlBarText) }),
+                keyboardActions = KeyboardActions(onGo = { if (!isPrivateTabLocked) navigateTo(urlBarText) }),
             )
             Spacer(Modifier.width(8.dp))
-            com.victorious.browser.ui.components.NeonButton("Go", onClick = { navigateTo(urlBarText) })
+            com.victorious.browser.ui.components.NeonButton(
+                "Go",
+                onClick = { if (!isPrivateTabLocked) navigateTo(urlBarText) },
+            )
         }
+    }
 
+    @Composable
+    fun SuggestionsBar() {
         val typed = urlBarText
-        if (urlFocused && typed.isNotBlank() && typed != activeTab?.url) {
+        if (!isPrivateTabLocked && urlFocused && typed.isNotBlank() && typed != activeTab?.url) {
             val suggestions = remember(typed, tabs, bookmarks, history, activeId) {
                 buildSuggestions(typed, tabs, bookmarks, history, excludeTabId = activeId, limit = 6)
             }
@@ -1035,7 +1067,10 @@ fun TabbedBrowserScreen(
                 onSearch = { navigateTo(typed) },
             )
         }
+    }
 
+    @Composable
+    fun NavControlsRow() {
         // Nav controls: back / forward / reload-or-stop, recon chips, bookmark star, ⋮.
         val activeLoadingNow = activeId?.let { loadingMap[it] } == true
         Row(
@@ -1164,6 +1199,8 @@ fun TabbedBrowserScreen(
                         item(if (desktopUa) "Desktop site: on" else "Desktop site: off") { applyDesktop(!desktopUa) }
                         item(if (readerOn) "Reader mode: on" else "Reader mode: off") { toggleReader() }
                         item(if (nightMode) "Night mode: on" else "Night mode: off") { nightSettings.setEnabled(!nightMode) }
+                        item(if (bottomAddressBar) "Address bar: bottom" else "Address bar: top") { browserPrefs.setBottomAddressBar(!bottomAddressBar) }
+                        item(if (lockPrivateTabs) "Lock private tabs: on" else "Lock private tabs: off") { browserPrefs.setLockPrivateTabs(!lockPrivateTabs) }
                         item("Zoom out  (${TextZoom.label(textZoom)})", enabled = TextZoom.canDecrease(textZoom), keepOpen = true) {
                             applyTextZoom(TextZoom.stepDown(textZoom))
                         }
@@ -1210,6 +1247,11 @@ fun TabbedBrowserScreen(
             }
         }
 
+
+    }
+
+    @Composable
+    fun FindInPageBar() {
         // Find-in-page bar (regular-browser feature).
         if (showFind) {
             Row(
@@ -1258,9 +1300,14 @@ fun TabbedBrowserScreen(
             }
         }
 
+
+    }
+
+    @Composable
+    fun LoadingProgressBar() {
         val activeProgress = activeId?.let { progressMap[it] } ?: 0
         val activeLoading = activeId?.let { loadingMap[it] } ?: false
-        if (activeLoading || (activeProgress in 1..99)) {
+        if (!isPrivateTabLocked && (activeLoading || (activeProgress in 1..99))) {
             LinearProgressIndicator(
                 progress = { activeProgress / 100f },
                 modifier = Modifier
@@ -1272,9 +1319,11 @@ fun TabbedBrowserScreen(
         } else {
             Spacer(Modifier.height(3.dp))
         }
+    }
 
-
-        if (phishBanner) {
+    @Composable
+    fun AntiPhishBannerSection() {
+        if (!isPrivateTabLocked && phishBanner) {
             phishResult?.let { r ->
                 AntiPhishWarningBanner(
                     result = r,
@@ -1287,25 +1336,63 @@ fun TabbedBrowserScreen(
                 )
             }
         }
+    }
 
-        // WebView host: a single container; we attach the active tab's WebView and
-        // keep inactive ones alive (detached) so their state is preserved.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) {
+    @Composable
+    fun WebViewPane(paneModifier: Modifier) {
+        Box(paneModifier) {
             AndroidView(
                 factory = { ctx ->
-                    FrameLayout(ctx).apply {
+                    val container = FrameLayout(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
                     }
+                    SwipeRefreshLayout(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        // Dark-neon fleet pull-to-refresh indicator (#0B0F1A container, #00E5FF cyan / #FF2BD6 magenta).
+                        setProgressBackgroundColorSchemeColor(0xFF0B0F1A.toInt())
+                        setColorSchemeColors(0xFF00E5FF.toInt(), 0xFFFF2BD6.toInt())
+                        addView(container)
+                        setOnChildScrollUpCallback { _, _ ->
+                            !PullToRefreshLogic.canPullToRefresh(
+                                url = latestActiveUrl.value,
+                                scrollY = latestActiveWebView.value?.scrollY ?: 0,
+                                isCrashed = latestIsCrashed.value,
+                                isLocked = latestIsLocked.value,
+                            )
+                        }
+                        setOnRefreshListener {
+                            val wv = latestActiveWebView.value
+                            if (wv != null && PullToRefreshLogic.canPullToRefresh(
+                                    url = latestActiveUrl.value,
+                                    scrollY = wv.scrollY,
+                                    isCrashed = latestIsCrashed.value,
+                                    isLocked = latestIsLocked.value,
+                                )
+                            ) {
+                                pullRefreshing = true
+                                wv.reload()
+                            } else {
+                                pullRefreshing = false
+                                isRefreshing = false
+                            }
+                        }
+                    }
                 },
-                update = { container ->
+                update = { swipeRefresh ->
+                    val container = swipeRefresh.getChildAt(0) as? FrameLayout ?: return@AndroidView
                     val id = activeId
+                    val crashActive = id != null && crashedTabs[id] != null
+                    val reloadable = PullToRefreshLogic.isReloadableUrl(activeTab?.url)
+                    swipeRefresh.isEnabled = reloadable && !crashActive && !isPrivateTabLocked
+                    val loadingNow = id?.let { loadingMap[it] } ?: false
+                    swipeRefresh.isRefreshing = pullRefreshing && loadingNow && !isPrivateTabLocked
+
                     if (id == null) {
                         container.removeAllViews()
                         return@AndroidView
@@ -1324,7 +1411,7 @@ fun TabbedBrowserScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (isNewTabUrl(activeTab?.url)) {
+            if (!isPrivateTabLocked && isNewTabUrl(activeTab?.url)) {
                 NewTabPage(
                     isPrivate = activeTab?.incognito == true,
                     onOpenTool = { id -> onOpenTool?.invoke(id) },
@@ -1335,7 +1422,7 @@ fun TabbedBrowserScreen(
             // Renderer-crash recovery: keep the tab, offer Reload.
             val crashId = activeId
             val crashMsg = crashId?.let { crashedTabs[it] }
-            if (crashId != null && crashMsg != null) {
+            if (!isPrivateTabLocked && crashId != null && crashMsg != null) {
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -1361,6 +1448,103 @@ fun TabbedBrowserScreen(
                         colors = ButtonDefaults.textButtonColors(contentColor = NeonCyan),
                     ) { Text("Reload") }
                 }
+            }
+            // Private-tab biometric / device-credential lock screen.
+            if (isPrivateTabLocked) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0B0F1A))
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    com.victorious.browser.ui.components.BrandRing(size = 64.dp, strokeWidth = 5.dp, glow = true)
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "Private tabs locked",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = NeonCyan,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Confirm your fingerprint or device screen lock to view private tabs.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!privateLockError.isNullOrBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            privateLockError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NeonMagenta,
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    com.victorious.browser.ui.components.NeonButton(
+                        "Unlock private tabs",
+                        onClick = { triggerPrivateUnlock() },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val normalTab = tabs.firstOrNull { !it.incognito }
+                        TextButton(
+                            onClick = {
+                                if (normalTab != null) tabStore.activate(normalTab.id)
+                                else tabStore.openTab(HOME_URL)
+                            },
+                            colors = ButtonDefaults.textButtonColors(contentColor = NeonCyan),
+                        ) { Text(if (normalTab != null) "Switch to normal tab" else "Open normal tab") }
+                        TextButton(
+                            onClick = { browserPrefs.setLockPrivateTabs(false) },
+                            colors = ButtonDefaults.textButtonColors(contentColor = NeonMagenta),
+                        ) { Text("Turn off lock") }
+                    }
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // Tab strip (quick switch) + tab-count button that opens the full switcher.
+        TabBar(
+            tabs = tabs,
+            groups = groups,
+            activeId = activeId,
+            favicons = favicons,
+            onSelect = { tabStore.activate(it) },
+            onClose = { id -> destroyTab(id) },
+            onNewTab = { tabStore.openTab(HOME_URL) },
+            onShowAll = { showTabSwitcher = true },
+        )
+
+        if (!bottomAddressBar) {
+            AddressBarRow()
+            SuggestionsBar()
+            NavControlsRow()
+            FindInPageBar()
+            LoadingProgressBar()
+            AntiPhishBannerSection()
+            WebViewPane(Modifier.fillMaxWidth().weight(1f))
+        } else {
+            AntiPhishBannerSection()
+            WebViewPane(Modifier.fillMaxWidth().weight(1f))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .imePadding(),
+            ) {
+                SuggestionsBar()
+                FindInPageBar()
+                LoadingProgressBar()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                AddressBarRow()
+                NavControlsRow()
             }
         }
     }
@@ -1456,6 +1640,15 @@ fun TabbedBrowserScreen(
                 tabs.map { it.id }.forEach { destroyTab(it) }
                 showTabSwitcher = false
             },
+            groups = groups,
+            privateTabsLocked = lockPrivateTabs && !privateUnlocked,
+            onUnlockPrivate = { triggerPrivateUnlock() },
+            onCreateGroup = { name, color, tabIds -> tabStore.createGroup(name, color, tabIds) },
+            onRenameGroup = { gid, name -> tabStore.renameGroup(gid, name) },
+            onRecolorGroup = { gid, color -> tabStore.recolorGroup(gid, color) },
+            onToggleGroupCollapsed = { gid -> tabStore.toggleGroupCollapsed(gid) },
+            onDeleteGroup = { gid -> tabStore.deleteGroup(gid) },
+            onAssignTabToGroup = { tid, gid -> tabStore.assignTabToGroup(tid, gid) },
         )
     }
 
@@ -1856,6 +2049,7 @@ fun TabbedBrowserScreen(
 @Composable
 private fun TabBar(
     tabs: List<BrowserTab>,
+    groups: List<TabGroup> = emptyList(),
     activeId: String?,
     favicons: SnapshotStateMap<String, Bitmap?>,
     onSelect: (String) -> Unit,
@@ -1863,6 +2057,7 @@ private fun TabBar(
     onNewTab: () -> Unit,
     onShowAll: () -> Unit,
 ) {
+    val groupColorById = remember(groups) { groups.associate { it.id to Color(it.color.argb) } }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1878,6 +2073,7 @@ private fun TabBar(
                     tab = tab,
                     active = tab.id == activeId,
                     favicon = favicons[tab.id],
+                    groupColor = tab.groupId?.let { groupColorById[it] },
                     onSelect = { onSelect(tab.id) },
                     onClose = { onClose(tab.id) },
                 )
@@ -1943,10 +2139,15 @@ private fun TabChip(
     tab: BrowserTab,
     active: Boolean,
     favicon: Bitmap?,
+    groupColor: Color? = null,
     onSelect: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val border = if (active) NeonCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    val border = when {
+        active -> NeonCyan
+        groupColor != null -> groupColor.copy(alpha = 0.7f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    }
     Row(
         modifier = Modifier
             .height(32.dp)
@@ -1959,6 +2160,15 @@ private fun TabChip(
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (groupColor != null && !tab.incognito) {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(groupColor),
+            )
+            Spacer(Modifier.width(5.dp))
+        }
         if (favicon != null) {
             Image(
                 bitmap = favicon.asImageBitmap(),

@@ -23,9 +23,9 @@ enum class SearchEngine(val label: String, val queryPrefix: String) {
     }
 }
 
-/** Persisted browser chrome preferences (currently: the search engine). */
+/** Persisted browser chrome preferences. */
 class BrowserPrefs private constructor(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("browser_prefs", Context.MODE_PRIVATE)
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _engine = MutableStateFlow(SearchEngine.fromName(prefs.getString(KEY_ENGINE, null)))
     val searchEngine: StateFlow<SearchEngine> = _engine.asStateFlow()
 
@@ -40,6 +40,14 @@ class BrowserPrefs private constructor(context: Context) {
     private val _desktopSite = MutableStateFlow(prefs.getBoolean(KEY_DESKTOP_SITE, false))
     /** Whether the global "Desktop site" user-agent toggle is on (persisted across restarts). */
     val desktopSite: StateFlow<Boolean> = _desktopSite.asStateFlow()
+
+    private val _bottomAddressBar = MutableStateFlow(prefs.getBoolean(KEY_BOTTOM_ADDRESS_BAR, false))
+    /** Whether the address bar and nav controls are docked at the bottom of the browser screen. */
+    val bottomAddressBar: StateFlow<Boolean> = _bottomAddressBar.asStateFlow()
+
+    private val _lockPrivateTabs = MutableStateFlow(prefs.getBoolean(KEY_LOCK_PRIVATE_TABS, false))
+    /** Opt-in biometric / device-credential lock for private tabs (default off). */
+    val lockPrivateTabs: StateFlow<Boolean> = _lockPrivateTabs.asStateFlow()
 
     fun setSearchEngine(engine: SearchEngine) {
         _engine.value = engine
@@ -66,13 +74,32 @@ class BrowserPrefs private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_DESKTOP_SITE, on).apply()
     }
 
+    /** Persist the bottom address bar placement option (default false = top). */
+    fun setBottomAddressBar(on: Boolean) {
+        _bottomAddressBar.value = on
+        prefs.edit().putBoolean(KEY_BOTTOM_ADDRESS_BAR, on).apply()
+    }
+
+    /** Persist the opt-in private-tab lock toggle (default false = off). */
+    fun setLockPrivateTabs(on: Boolean) {
+        _lockPrivateTabs.value = on
+        prefs.edit().putBoolean(KEY_LOCK_PRIVATE_TABS, on).apply()
+    }
+
     companion object {
+        internal const val PREFS_NAME = "browser_prefs"
         private const val KEY_ENGINE = "search_engine"
         private const val KEY_TEXT_ZOOM = "text_zoom"
         private const val KEY_CUSTOM_SEARCH = "custom_search_template"
         private const val KEY_DESKTOP_SITE = "desktop_site"
+        private const val KEY_BOTTOM_ADDRESS_BAR = "bottom_address_bar"
+        private const val KEY_LOCK_PRIVATE_TABS = "lock_private_tabs"
         @Volatile private var instance: BrowserPrefs? = null
         fun get(context: Context): BrowserPrefs =
             instance ?: synchronized(this) { instance ?: BrowserPrefs(context).also { instance = it } }
+
+        internal fun resetForTest() {
+            synchronized(this) { instance = null }
+        }
     }
 }

@@ -3,11 +3,12 @@ package com.victorious.browser
 import android.content.Intent
 import android.widget.Toast
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -66,7 +67,7 @@ import com.victorious.browser.webext.ExtensionsScreen
 import com.victorious.browser.wireguard.WireGuardScreen
 import kotlinx.coroutines.flow.collectLatest
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val pendingOpenUrl = mutableStateOf<String?>(null)
     private val pendingOpenSandbox = mutableStateOf<Pair<String, String>?>(null)
     private val pendingPreviewUrls = mutableStateOf<List<String>?>(null)
@@ -102,6 +103,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Opt-in "Clear on exit": Fire everywhere (fireproofed sites kept) when backgrounded/closed.
         if (!isChangingConfigurations) {
+            // Re-lock private tabs whenever the app goes to background.
+            com.victorious.browser.browser.PrivateTabLockManager.onAppBackgrounded()
             val privacy = com.victorious.browser.browser.privacy.PrivacySettings.get(this)
             if (privacy.clearOnExit.value) {
                 com.victorious.browser.browser.privacy.FireBurner.burn(
@@ -354,6 +357,7 @@ fun VictoriousBrowserApp(
         val pad = Modifier
             .fillMaxSize()
             .padding(innerPadding)
+            .consumeWindowInsets(innerPadding)
         val dest = destination
         // Keep the browser alive under every tool overlay so tabs / WebViews survive.
         val keepBrowser = true

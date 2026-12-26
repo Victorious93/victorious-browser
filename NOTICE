@@ -258,3 +258,13 @@ Test fixture app/src/test/resources/bridge/dca-debug-cert.der
   Public signing certificate of the droidcommand-AI controller's debug key
   (SHA-256 88:00:51:...:C8:4D, the pinned DEBUG controller cert). Contains no
   private key. Used only to test CallerVerifier certificate pinning.
+
+-----------------------------------------------------------------------------
+Everyday comfort features (pull-to-refresh & private-tab lock)
+
+  AndroidX Biometric (androidx.biometric:biometric) — Apache License 2.0
+    https://www.apache.org/licenses/LICENSE-2.0
+    Used for opt-in fingerprint / device-credential lock on private tabs.
+  AndroidX SwipeRefreshLayout (androidx.swiperefreshlayout:swiperefreshlayout) — Apache License 2.0
+    https://www.apache.org/licenses/LICENSE-2.0
+    Used for WebView pull-to-refresh when scrolled to the top of a page.

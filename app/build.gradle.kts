@@ -110,6 +110,8 @@ dependencies {
     implementation(libs.androidx.material3)
     debugImplementation(libs.androidx.ui.tooling)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.swiperefreshlayout)
 
     // Network inspection layer (localhost proxy + local MITM certs)
     implementation(libs.littleproxy)
