@@ -6,6 +6,8 @@ lifecycleRuntimeKtx = "2.8.6"
 activityCompose = "1.9.2"
 composeBom = "2024.09.03"
 webkit = "1.12.1"
+biometric = "1.1.0"
+swiperefreshlayout = "1.1.0"
 littleproxy = "2.2.0"
 bouncycastle = "1.81.1"
 desugar = "2.1.2"
@@ -30,6 +32,8 @@ androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
+androidx-swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "swiperefreshlayout", version.ref = "swiperefreshlayout" }
 
 # Network inspection layer
 littleproxy = { group = "xyz.rogfam", name = "littleproxy", version.ref = "littleproxy" }
