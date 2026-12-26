@@ -71,6 +71,29 @@ support they still skip history/restore but share the default cookie jar — use
 reloaded after the app process is killed. JS heap and the back-forward list are
 not restored; each tab loads its last URL fresh.
 
+**Everyday comfort features.**
+- **Pull-to-refresh.** Drag down from the top of any loaded web page to reload it
+  with a neon cyan spinner. Pull-to-refresh only activates when the page is
+  scrolled to the very top and skips the blank / new-tab screen so scrolling
+  inside a page is never interrupted.
+- **Bottom address bar.** Open **⋮ → Address bar: top / bottom** to move the
+  address bar, suggestions, Find in page, progress bar, and navigation buttons
+  to the bottom of the screen for one-handed reach. The choice is saved across
+  restarts (defaults to top).
+- **Tab groups.** Open the tab switcher (the tab-count square or **⋮ → Tabs…**)
+  and tap **＋ Group** to create a named group with a neon accent color. Tap
+  **+ Group** on any normal tab to move it into a group, **Ungroup** to remove
+  it, **Edit** to rename or recolor a group, or tap a group header to collapse
+  and expand it. Deleting a group keeps its tabs open as ungrouped tabs. Tab
+  groups are saved with your normal tab session; private tabs stay separate and
+  are never grouped.
+- **Lock private tabs.** Turn on **⋮ → Lock private tabs** (also under
+  **Privacy protections…**) to protect private tabs behind your phone's
+  fingerprint or screen lock. Private tabs automatically re-lock whenever you
+  leave or background the app. If your device has no fingerprint or screen lock
+  set up, the lock screen explains how to set one or turn the option off instead
+  of crashing.
+
 **Recon chips.** **PROXY** appears while the intercepting proxy runs (tap it for
 history). The transport chip shows **HTTP · plain** for unencrypted pages or
 **TLS · issuer** with the certificate WebView reported (tap it for details). With

@@ -241,6 +241,9 @@ fun PrivacySettingsSheet(settings: PrivacySettings, onDismiss: () -> Unit) {
     val ref by settings.trimReferrer.collectAsState()
     val pops by settings.cookiePopups.collectAsState()
     val exit by settings.clearOnExit.collectAsState()
+    val ctx = LocalContext.current
+    val browserPrefs = remember { com.victorious.browser.browser.BrowserPrefs.get(ctx) }
+    val lockPrivate by browserPrefs.lockPrivateTabs.collectAsState()
     val fireproof by settings.fireproof.collectAsState()
     val allow by settings.allowlist.collectAsState()
     var newHost by remember { mutableStateOf("") }
@@ -258,6 +261,7 @@ fun PrivacySettingsSheet(settings: PrivacySettings, onDismiss: () -> Unit) {
             ToggleRow("Trim referrer", "Cross-site navigations send origin only; none on https→http", ref, settings::setTrimReferrer)
             ToggleRow("Cookie pop-up protection (lite)", "Best-effort: click reject / hide consent banners", pops, settings::setCookiePopups)
             ToggleRow("Clear on exit", "Run Fire (everywhere) when the app goes to background or closes", exit, settings::setClearOnExit)
+            ToggleRow("Lock private tabs", "Require fingerprint or screen lock when opening or returning to private tabs", lockPrivate, browserPrefs::setLockPrivateTabs)
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
             Title("Fireproof sites")
             Row(verticalAlignment = Alignment.CenterVertically) {
