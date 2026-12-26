@@ -235,6 +235,150 @@ class HttpFleetSinkTest {
         assertEquals("", HttpFleetSink.readBounded(null))
     }
 
+    // ---- Pentest-Swarm-AI B5 contract ----------------------------------------------
+    // Simulates the receiver verified from source at Victorious93/Pentest-Swarm-AI@b4e7fd5:
+    // internal/api/fleet_exports.go (ingestFleetExport) and internal/api/server.go
+    // (route POST /api/v1/fleet/exports under /api/v1, apiKeyMiddleware Bearer fallback).
+
+    private val psaPath = "/api/v1/fleet/exports"
+    private val psaKey = "psa-test-key"
+
+    /** Schema v1 payload with an endpoint that has headers and one whose statusCode is null. */
+    private val psaPayload = FleetExportPayload(
+        targets = listOf("example.test", "api.example.test"),
+        endpoints = listOf(
+            ExportEndpoint(
+                method = "GET",
+                url = "https://example.test/a?b=1",
+                params = mapOf("b" to "1"),
+                headers = mapOf("Accept" to "text/html"),
+                statusCode = 200,
+            ),
+            ExportEndpoint(method = "POST", url = "https://api.example.test/login", statusCode = null),
+        ),
+        findings = listOf(
+            ExportFinding(title = "t", category = "c", severity = "low", url = "https://example.test/a", evidence = "e"),
+        ),
+        exportedAt = 1_700_000_000_000L,
+    )
+
+    private fun psaError(out: OutputStream, code: Int, errCode: String, message: String) =
+        reply(out, code, JSONObject().put("error", JSONObject().put("code", errCode).put("message", message)).toString())
+
+    /** Minimal stand-in for the Pentest-Swarm-AI handler, following the verified Go source. */
+    private fun psaReceiver(req: Seen, out: OutputStream) {
+        if (req.method != "POST" || req.path != psaPath) {
+            reply(out, 404, "nope")
+            return
+        }
+        if (req.headers["authorization"] != "Bearer $psaKey") {
+            psaError(out, 401, "UNAUTHORIZED", "missing or invalid API key")
+            return
+        }
+        val body = req.body.trim()
+        if (body.isEmpty()) {
+            psaError(out, 400, "BAD_REQUEST", "Invalid request body: empty body")
+            return
+        }
+        val json = try { JSONObject(body) } catch (_: Exception) {
+            psaError(out, 400, "BAD_REQUEST", "Invalid request body")
+            return
+        }
+        if (json.opt("schemaVersion") != 1) {
+            psaError(out, 400, "UNSUPPORTED_SCHEMA_VERSION", "unsupported schemaVersion: expected 1")
+            return
+        }
+        if (json.optString("source").isBlank()) {
+            psaError(out, 400, "BAD_REQUEST", "source is required")
+            return
+        }
+        // exportedAt: integer epoch ms (what the Kotlin payload emits), or absent/null.
+        val exportedAt = json.opt("exportedAt")
+        if (exportedAt != null && exportedAt != JSONObject.NULL && exportedAt !is Long && exportedAt !is Int) {
+            psaError(out, 400, "BAD_REQUEST", "exportedAt: must be epoch milliseconds or an RFC3339 string")
+            return
+        }
+        val counts = JSONObject()
+            .put("targets", json.optJSONArray("targets")?.length() ?: 0)
+            .put("endpoints", json.optJSONArray("endpoints")?.length() ?: 0)
+            .put("findings", json.optJSONArray("findings")?.length() ?: 0)
+        val resp = JSONObject()
+            .put("id", "3f0c2a8e-6d1b-4c55-9a0e-7b2d4e6f8a10")
+            .put("source", json.getString("source"))
+            .put("schemaVersion", 1)
+            .put("receivedAt", "2026-12-26T02:40:25.123456789Z")
+            .put("counts", counts)
+        reply(out, 201, resp.toString(), mapOf("Content-Type" to "application/json"))
+    }
+
+    private fun withPsaServer(block: (LoopbackServer) -> Unit) {
+        val psa = LoopbackServer { req, out -> psaReceiver(req, out) }
+        try { block(psa) } finally { psa.close() }
+    }
+
+    @Test fun pentestSwarmContract201Created() = withPsaServer { psa ->
+        val r = HttpFleetSink(psa.base + psaPath, psaKey).send(psaPayload)
+        assertTrue(r.detail, r.ok)
+        assertEquals(201, r.httpStatus)
+        assertTrue(r.detail, r.detail.startsWith("Sent (HTTP 201)."))
+
+        val req = psa.seen.single()
+        assertEquals("POST", req.method)
+        assertEquals(psaPath, req.path)
+        assertEquals("Bearer $psaKey", req.headers["authorization"])
+        assertEquals("application/json; charset=utf-8", req.headers["content-type"])
+        assertEquals("application/json", req.headers["accept"])
+
+        val sent = JSONObject(req.body)
+        assertEquals(psaPayload.toJson().toString(), sent.toString())
+        assertEquals("com.victorious.browser", sent.getString("source"))
+        assertEquals(1, sent.getInt("schemaVersion"))
+        assertTrue(sent.get("exportedAt") is Number)
+        assertEquals(1_700_000_000_000L, sent.getLong("exportedAt"))
+        assertEquals(2, sent.getJSONArray("targets").length())
+        val eps = sent.getJSONArray("endpoints")
+        assertEquals("1", eps.getJSONObject(0).getJSONObject("params").getString("b"))
+        assertEquals("text/html", eps.getJSONObject(0).getJSONObject("headers").getString("Accept"))
+        assertEquals(200, eps.getJSONObject(0).getInt("statusCode"))
+        assertFalse("headers omitted when absent", eps.getJSONObject(1).has("headers"))
+        assertTrue(eps.getJSONObject(1).has("params"))
+        assertEquals(JSONObject.NULL, eps.getJSONObject(1).get("statusCode"))
+        assertEquals(1, sent.getJSONArray("findings").length())
+        assertEquals(2, sent.getJSONObject("counts").getInt("targets"))
+
+        val resp = JSONObject(r.detail.substringAfter("Sent (HTTP 201). "))
+        val keys = mutableSetOf<String>()
+        resp.keys().forEach { keys += it }
+        assertEquals(setOf("id", "source", "schemaVersion", "receivedAt", "counts"), keys)
+        assertEquals("3f0c2a8e-6d1b-4c55-9a0e-7b2d4e6f8a10", resp.getString("id"))
+        assertEquals("com.victorious.browser", resp.getString("source"))
+        assertEquals(1, resp.getInt("schemaVersion"))
+        assertTrue(resp.getString("receivedAt").endsWith("Z"))
+        val counts = resp.getJSONObject("counts")
+        assertEquals(2, counts.getInt("targets"))
+        assertEquals(2, counts.getInt("endpoints"))
+        assertEquals(1, counts.getInt("findings"))
+    }
+
+    private fun assertUnauthorized(r: FleetSink.Result) {
+        assertFalse(r.detail, r.ok)
+        assertEquals(401, r.httpStatus)
+        assertTrue(r.detail, r.detail.startsWith("HTTP 401."))
+        val err = JSONObject(r.detail.substringAfter("HTTP 401. ")).getJSONObject("error")
+        assertEquals("UNAUTHORIZED", err.getString("code"))
+        assertEquals("missing or invalid API key", err.getString("message"))
+    }
+
+    @Test fun pentestSwarmContract401WrongToken() = withPsaServer { psa ->
+        assertUnauthorized(HttpFleetSink(psa.base + psaPath, "wrong-key").send(psaPayload))
+        assertEquals("Bearer wrong-key", psa.seen.single().headers["authorization"])
+    }
+
+    @Test fun pentestSwarmContract401MissingToken() = withPsaServer { psa ->
+        assertUnauthorized(HttpFleetSink(psa.base + psaPath).send(psaPayload))
+        assertNull(psa.seen.single().headers["authorization"])
+    }
+
     @Test fun invalidUrlsAreRefusedBeforeNetwork() {
         val before = server.seen.size
         listOf("", "   ", "ftp://127.0.0.1/ingest", "http://example.com/ingest", "http://8.8.8.8/x", "ht!tp://[bad", "://nope").forEach { url ->
