@@ -13,4 +13,6 @@ Victorious Framework · 2026-12-12. Ordered by risk first. One PR per item. Draf
 | B7 | Device pass | Most features are unverified on a device. | `docs/DEVICE_TEST_CHECKLIST.md` run on a real phone and results recorded. |
 | B8 | First release | README says no release yet. | Signed release from CI, only when the owner asks. |
 
-Later (from guide §7): bridge ops for blocker and sandboxes, per-panel overrides, WireGuard split tunneling and stats, Headscale ACLs and routes, VictorLinux PC integration (`docs/design/victorlinux-integration.md`).
+Later (from guide §7): per-panel overrides, WireGuard split tunneling and stats, Headscale ACLs and routes, VictorLinux PC integration (`docs/design/victorlinux-integration.md`).
+
+Done from the Later list: bridge ops for blocker and sandboxes (`browser.blocker.status`, `browser.blocker.set`, `browser.sandbox.list`, `browser.sandbox.open`, owner-confirmed `browser.sandbox.delete`). Not device-tested.
