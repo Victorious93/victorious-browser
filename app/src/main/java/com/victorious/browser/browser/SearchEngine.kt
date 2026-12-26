@@ -53,6 +53,24 @@ class BrowserPrefs private constructor(context: Context) {
     /** Opt-in live remote search suggestions (default false; never sent in private tabs). */
     val searchSuggestions: StateFlow<Boolean> = _searchSuggestions.asStateFlow()
 
+    private val _translateTargetLang = MutableStateFlow(
+        PageTranslateLogic.findLanguage(prefs.getString(KEY_TRANSLATE_LANG, null)).code,
+    )
+    /** Preferred target language code for Page Translation (default "en"). */
+    val translateTargetLang: StateFlow<String> = _translateTargetLang.asStateFlow()
+
+    private val _customTranslateUrl = MutableStateFlow(prefs.getString(KEY_CUSTOM_TRANSLATE_URL, "").orEmpty())
+    /** Optional self-hosted LibreTranslate base URL (default empty = off). */
+    val customTranslateUrl: StateFlow<String> = _customTranslateUrl.asStateFlow()
+
+    private val _dohProvider = MutableStateFlow(DohProvider.fromName(prefs.getString(KEY_DOH_PROVIDER, null)))
+    /** Encrypted DNS (DNS-over-HTTPS) provider (default OFF = System DNS). */
+    val dohProvider: StateFlow<DohProvider> = _dohProvider.asStateFlow()
+
+    private val _dohCustomUrl = MutableStateFlow(prefs.getString(KEY_DOH_CUSTOM_URL, "").orEmpty())
+    /** Custom https:// DoH endpoint URL when [dohProvider] is [DohProvider.CUSTOM]. */
+    val dohCustomUrl: StateFlow<String> = _dohCustomUrl.asStateFlow()
+
     fun setSearchEngine(engine: SearchEngine) {
         _engine.value = engine
         prefs.edit().putString(KEY_ENGINE, engine.name).apply()
@@ -96,6 +114,33 @@ class BrowserPrefs private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_SEARCH_SUGGESTIONS, on).apply()
     }
 
+    /** Persist preferred page translation target language code. */
+    fun setTranslateTargetLang(langCode: String) {
+        val clean = PageTranslateLogic.findLanguage(langCode).code
+        _translateTargetLang.value = clean
+        prefs.edit().putString(KEY_TRANSLATE_LANG, clean).apply()
+    }
+
+    /** Persist optional self-hosted LibreTranslate URL (blank clears). */
+    fun setCustomTranslateUrl(url: String) {
+        val validated = PageTranslateLogic.validateCustomLibreTranslateUrl(url) ?: return
+        _customTranslateUrl.value = validated
+        prefs.edit().putString(KEY_CUSTOM_TRANSLATE_URL, validated).apply()
+    }
+
+    /** Persist Encrypted DNS (DoH) provider. */
+    fun setDohProvider(provider: DohProvider) {
+        _dohProvider.value = provider
+        prefs.edit().putString(KEY_DOH_PROVIDER, provider.name).apply()
+    }
+
+    /** Persist custom https:// DoH URL (blank clears). */
+    fun setDohCustomUrl(url: String) {
+        val validated = DohLogic.validateCustomDohUrl(url) ?: return
+        _dohCustomUrl.value = validated
+        prefs.edit().putString(KEY_DOH_CUSTOM_URL, validated).apply()
+    }
+
     companion object {
         internal const val PREFS_NAME = "browser_prefs"
         private const val KEY_ENGINE = "search_engine"
@@ -105,6 +150,10 @@ class BrowserPrefs private constructor(context: Context) {
         private const val KEY_BOTTOM_ADDRESS_BAR = "bottom_address_bar"
         private const val KEY_LOCK_PRIVATE_TABS = "lock_private_tabs"
         private const val KEY_SEARCH_SUGGESTIONS = "search_suggestions"
+        private const val KEY_TRANSLATE_LANG = "translate_target_lang"
+        private const val KEY_CUSTOM_TRANSLATE_URL = "custom_translate_url"
+        private const val KEY_DOH_PROVIDER = "doh_provider"
+        private const val KEY_DOH_CUSTOM_URL = "doh_custom_url"
         @Volatile private var instance: BrowserPrefs? = null
         fun get(context: Context): BrowserPrefs =
             instance ?: synchronized(this) { instance ?: BrowserPrefs(context).also { instance = it } }
