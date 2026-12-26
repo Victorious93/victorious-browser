@@ -24,6 +24,9 @@
          install check, VPN owner-UID correlation, and bridge bind. -->
     <queries>
         <package android:name="com.victorious.mesh" />
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <application

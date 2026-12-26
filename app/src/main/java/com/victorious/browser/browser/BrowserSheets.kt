@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -819,6 +820,8 @@ internal fun SearchEngineDialog(
     onPick: (SearchEngine) -> Unit,
     onSetCustom: (String) -> Unit,
     onDismiss: () -> Unit,
+    searchSuggestionsEnabled: Boolean = false,
+    onToggleSearchSuggestions: (Boolean) -> Unit = {},
 ) {
     var picked by remember { mutableStateOf(current) }
     var customInput by remember { mutableStateOf(customTemplate) }
@@ -855,6 +858,38 @@ internal fun SearchEngineDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+                var suggestOn by remember(searchSuggestionsEnabled) { mutableStateOf(searchSuggestionsEnabled) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val next = !suggestOn
+                            suggestOn = next
+                            onToggleSearchSuggestions(next)
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Live search suggestions", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Opt-in. Never sent in private tabs or for URLs, IPs, emails, or local/mesh hosts.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = suggestOn,
+                        onCheckedChange = {
+                            suggestOn = it
+                            onToggleSearchSuggestions(it)
+                        },
+                    )
+                }
             }
         },
         confirmButton = {
@@ -878,6 +913,8 @@ internal fun SuggestionList(
     searchLabel: String,
     onPick: (Suggestion) -> Unit,
     onSearch: () -> Unit,
+    remoteSuggestions: List<String> = emptyList(),
+    onPickRemote: (String) -> Unit = {},
 ) {
     Column(
         Modifier
@@ -916,6 +953,33 @@ internal fun SuggestionList(
                         (if (s.source == SuggestionSource.OPEN_TAB) "Switch to tab · " else "") + s.url,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (remoteSuggestions.isNotEmpty()) {
+            HorizontalDivider()
+            Text(
+                "Search suggestions · $searchLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            remoteSuggestions.forEach { phrase ->
+                HorizontalDivider()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onPickRemote(phrase) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("⌕", color = NeonCyan, modifier = Modifier.width(22.dp))
+                    Text(
+                        phrase,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

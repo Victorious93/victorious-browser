@@ -8,6 +8,8 @@ composeBom = "2024.09.03"
 webkit = "1.12.1"
 biometric = "1.1.0"
 swiperefreshlayout = "1.1.0"
+camerax = "1.4.0"
+zxingCore = "3.5.3"
 littleproxy = "2.2.0"
 bouncycastle = "1.81.1"
 desugar = "2.1.2"
@@ -34,6 +36,11 @@ androidx-material3 = { group = "androidx.compose.material3", name = "material3" 
 androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-swiperefreshlayout = { group = "androidx.swiperefreshlayout", name = "swiperefreshlayout", version.ref = "swiperefreshlayout" }
+androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
 
 # Network inspection layer
 littleproxy = { group = "xyz.rogfam", name = "littleproxy", version.ref = "littleproxy" }
