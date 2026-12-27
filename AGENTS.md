@@ -60,6 +60,7 @@ Keep this section current: check off or remove items when they ship, and add new
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
 
+- 2026-12-27 — Claude: VictorLinux PC pairing and Check PC (Tools → VictorLinux PC), per docs/design/victorlinux-integration.md steps 1 and 2. Victorious said "Build it". Chat and fleet bridge not built.
 - 2026-12-27 — Victorious: merged the earlier separate agent files (Claude tasks, ChatGPT tasks, and the shared handoff log) into this single AGENTS.md. The earlier handoff notes are kept below.
 
 ### Earlier handoff notes (from the former shared handoff log)

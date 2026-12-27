@@ -505,6 +505,26 @@ tried on a real device yet.
 
 **Settings.** You can optionally save your own Melissa (or compatible) API key. It is encrypted on the phone, shown only masked (for example ••••1234), never logged, and off by default. All free checks work without any key.
 
+## VictorLinux PC
+
+Tools → **VictorLinux PC** pairs this phone with your VictorLinux PC's inference gateway and shows what it is running. It works only with a PC you add; nothing is discovered on the network and nothing is sent until you save a PC.
+
+1. On the PC, open Control Center → **Remote access**, turn it on and create a key.
+2. In the app, enter the PC's address (its network, VPN or mesh address, like `192.168.1.50` or `https://pc.mesh:8080`). The app uses `https` and port 8080 unless you type others. `127.0.0.1` and `localhost` are the phone; tick **This is a tunnel on this phone** only if you run `adb reverse` or an SSH forward.
+3. Paste the key. It is encrypted with a key kept in the Android Keystore and only the encrypted copy is saved. It is never exported, shown, logged or put in HTTP history.
+4. Pin the PC's certificate: paste the SHA-256 fingerprint from `victor-tls-cert` on the PC, or tap **Get fingerprint from the PC**, compare every pair with the PC, and tap **They match**.
+5. Tap **Save PC**, then **Check PC**.
+
+**Check PC** asks the PC for its read-only report (`GET /victor/companion`). The first good check pins the PC's id. The card then shows one of: **Connected** (host name and running model, or "No model running"), **Offline**, **Tunnel down**, **Bad key**, **Wrong host or certificate problem**, **A different PC answered** (offers **This is a new PC** or **Wrong address**), **Model changed** (offers **Use this model**) or **Unsupported report**.
+
+- The key goes only to the exact saved address and port, over this feature's own pinned connection. It never uses the inspection proxy, never follows a redirect and never changes how the browser or the system trusts certificates.
+- A certificate is accepted only if it matches the pin and names the saved address (for a tunnel, the pin alone).
+- **Trusted private link with no TLS** allows plain `http` for a mesh or VPN you trust. Your key and replies are then not encrypted.
+- **Remove** deletes the key, its Keystore key, the pin and the pinned id from the phone. Nothing changes on the PC.
+- Chat with the PC's model is not built yet.
+
+[Certain] Address, pin and status rules are unit-tested. [Guessing] Not tried against a real VictorLinux PC or on a phone yet.
+
 ## Anti-Phish (Defensive)
 
 **What it does.** In-app phishing-awareness training (red-flag cards + a

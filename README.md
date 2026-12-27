@@ -27,6 +27,7 @@ Works on its own; fleet integration (droidcommand-AI) is optional
 - Deep Research OSINT hub: dork composer, phone / email / username / domain-IP lookups, reverse image search, and a case notebook. Public sources only.
 - Opt-in privacy protections, including Fire, Fireproof, and a Privacy Dashboard.
 - Mesh reachability: resolve and probe mesh-flagged fleet panels before opening them.
+- VictorLinux PC (Fleet tools): pair with your VictorLinux PC's gateway using its key and a pinned certificate, then Check PC to see whether it is connected and which model it runs. The key is stored encrypted, sent only to the saved address and never exported. Chat is not built yet.
 - Optional fleet control bridge (`EXTERNAL_NODE` in the droidcommand-AI protocol). External control is off by default; the browser's core features work without it.
 - Also in the Fleet tools menu: recon workbench, scanner, fuzz/templates, Net ID / spoof, defensive anti-phish, userscript extensions (not Chrome / `.crx` extensions), inspection-CA helper, evidence logger, fleet export, and a Metasploit RPC console.
 
