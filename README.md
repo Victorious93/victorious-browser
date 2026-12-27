@@ -19,7 +19,8 @@ Works on its own; fleet integration (droidcommand-AI) is optional
 ## Features
 
 - Opens straight into the browser. Fleet tools live in a menu (ring logo, overflow menu, or new-tab chips).
-- Tabs, address bar, history, bookmarks, downloads, find-in-page, custom search engine, Desktop site, reader mode, sandboxes, and link previews with a sandboxed viewer.
+- Tabs, tab groups, address bar (top or bottom), pull-to-refresh, history, bookmarks with HTML import/export, downloads, find-in-page, custom search engine, Desktop site, reader mode, sandboxes, and link previews with a sandboxed viewer.
+- Everyday tools: encrypted password vault with save/fill prompts, lock for private tabs, opt-in live search suggestions, voice search, built-in QR scanner, built-in PDF viewer, privacy-guarded page translation, and DNS-over-HTTPS.
 - Sites just work: file uploads, fullscreen video with Picture-in-Picture, and `mailto` / `tel` / `sms` / `geo` (and related) link handling.
 - On-device intercepting proxy for this app's own WebView traffic (LittleProxy on localhost, local inspection CA): HTTP history, modify-and-replay, cookies, JWT decode, console, storage, and HAR export.
 - Check link: see where a link goes before you open it. Expands short links and redirect chains without loading the page, spots lookalike and disguised addresses offline, reads the certificate, domain age, DNS and free reputation lists (PhishTank; URLhaus, Google Safe Browsing and VirusTotal with your own keys), and gives one verdict: Looks safe, Caution or Dangerous. Works from the share sheet ("Check link"), long-press, the ⋮ menu, and Fleet tools. History stays on the phone.
@@ -38,9 +39,11 @@ No screenshots are in the repository yet.
 
 ## Install / download
 
-No release yet. There is no GitHub Release and no published APK to download.
+No signed release yet.
 
-Debug / pre-release builds can be assembled from source (below). These are not finished software. Install only if you understand the risk.
+A debug **test build** for trying the app on a phone is on the [Releases page](https://github.com/Victorious93/victorious-browser/releases) as a pre-release. It is signed with this repo's debug key, not a release key, and has not been tested on a phone. To install it, download the APK, open it, and allow installs from that source if Android asks.
+
+Debug builds can also be assembled from source (below). These are not finished software.
 
 ## Build from source
 
