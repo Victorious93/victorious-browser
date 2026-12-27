@@ -77,3 +77,7 @@ Issues and pull requests are welcome. Please describe what you changed and why, 
 This repository does not include a `LICENSE` file.
 
 Third-party open-source licenses and attributions (LittleProxy and Netty under Apache-2.0, Bouncy Castle under the Bouncy Castle Licence, AndroidX, and others) are listed in [NOTICE](NOTICE).
+
+## Security checks
+
+`.github/workflows/security-scan.yml` scans for committed secrets (gitleaks, full git history) and known-vulnerable dependencies (osv-scanner, plus direct Gradle dependencies) on every pull request, on pushes to `main` and weekly. It is report-only: findings show as warnings and in the run summary, with secret values redacted, and never block a merge.
