@@ -39,7 +39,11 @@ class ExtensionRegistry(
                 val ext = Extension.fromMeta(
                     id = existing?.id ?: newId(), meta = r.meta, source = source,
                     createdAt = existing?.createdAt ?: clock(), bundled = bundled || existing?.bundled == true,
-                ).copy(enabled = existing?.enabled ?: true)
+                // New scripts start OFF until the user turns them on. An update keeps the old choice.
+                ).copy(
+                    enabled = existing?.enabled ?: false,
+                    allowInPrivate = existing?.allowInPrivate ?: false,
+                )
                 extensions = if (existing != null) extensions.map { if (it.id == ext.id) ext else it } else extensions + ext
                 InstallResult.Installed(ext, r.warnings, existing != null)
             }
@@ -52,6 +56,38 @@ class ExtensionRegistry(
         return true
     }
 
+    fun setAllowInPrivate(id: String, allow: Boolean): Boolean {
+        if (extensions.none { it.id == id }) return false
+        extensions = extensions.map { if (it.id == id) it.copy(allowInPrivate = allow) else it }
+        return true
+    }
+
+    /**
+     * Replace a script's source (edit). Keeps id, enabled flag, private-tab choice,
+     * createdAt and stored values. Rejected edits leave the old script untouched.
+     */
+    fun updateSource(id: String, source: String): InstallResult {
+        val old = get(id) ?: return InstallResult.Rejected("Script not found")
+        val bytes = source.toByteArray(Charsets.UTF_8).size
+        if (bytes > MAX_SOURCE_BYTES) {
+            return InstallResult.Rejected("Script is ${bytes / 1024} KB; cap is ${MAX_SOURCE_BYTES / 1024} KB")
+        }
+        return when (val r = UserscriptParser.parse(source)) {
+            is ParseResult.Error -> InstallResult.Rejected(r.message)
+            is ParseResult.Ok -> {
+                val clash = extensions.firstOrNull {
+                    it.id != id && it.name == r.meta.name && it.namespace == r.meta.namespace
+                }
+                if (clash != null) return InstallResult.Rejected("Another script already uses this name")
+                val ext = Extension.fromMeta(
+                    id = id, meta = r.meta, source = source, createdAt = old.createdAt, bundled = old.bundled,
+                ).copy(enabled = old.enabled, allowInPrivate = old.allowInPrivate)
+                extensions = extensions.map { if (it.id == id) ext else it }
+                InstallResult.Installed(ext, r.warnings, true)
+            }
+        }
+    }
+
     fun delete(id: String): Boolean {
         val before = extensions.size
         extensions = extensions.filterNot { it.id == id }
@@ -61,12 +97,23 @@ class ExtensionRegistry(
 
     fun get(id: String): Extension? = extensions.firstOrNull { it.id == id }
 
-    /** Enabled extensions for [url] at [runAt], unless the host is paused. */
-    fun forPage(url: String?, runAt: RunAt): List<Extension> {
+    /**
+     * Enabled extensions for [url] at [runAt], unless the host is paused or
+     * [UserscriptSafety] blocks the page (non-web scheme, internal page, private tab
+     * without the per-script "allow in private tabs" choice).
+     */
+    fun forPage(url: String?, runAt: RunAt, privateTab: Boolean = false): List<Extension> =
+        runningOn(url, privateTab).filter { it.runAt == runAt }
+
+    /** Every enabled script that would run on [url] (any run-at), after all safety gates. */
+    fun runningOn(url: String?, privateTab: Boolean = false): List<Extension> {
+        if (!UserscriptSafety.isAllowedPage(url)) return emptyList()
         val host = url?.let { UrlParts.parse(it)?.host }
         if (host != null && host in pausedHosts) return emptyList()
-        return extensions.filter { it.runAt == runAt && it.appliesTo(url) }
+        return extensions.filter { it.appliesTo(url) && UserscriptSafety.allowedInTab(it.allowInPrivate, privateTab) }
     }
+
+    fun isHostPaused(host: String?): Boolean = host != null && host.lowercase() in pausedHosts
 
     private fun granted(id: String, grant: String): Boolean =
         get(id)?.let { it.enabled && grant in it.grants } == true

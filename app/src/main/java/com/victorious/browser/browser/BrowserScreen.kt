@@ -350,7 +350,7 @@ fun BrowserScreen(
                     // UserScriptInjector's doc). Fallback path (onPageStarted) always
                     // reads the live store, so it stays current even without recreation.
                     UserScriptInjector.installAll(this, UserScriptStore.get(context).scripts.value)
-                    ExtensionEngine.attachBridgeIfNeeded(this)
+                    ExtensionEngine.attach(this, privateTab = false)
                     val netId = NetIdSettings.get(context)
                     SpoofInjector.installDocumentStart(this, netId)
                     SpoofInjector.applyUserAgent(this, netId.fingerprint.value)

@@ -212,6 +212,7 @@ fun TabbedBrowserScreen(
     val nightMode by nightSettings.enabled.collectAsState()
     val extStore = remember { ExtensionStore.get(appContext) }
     val pausedHosts by extStore.pausedHosts.collectAsState()
+    val installedUserscripts by extStore.extensions.collectAsState()
     val readerTabs = remember { ReaderTabState() }
     var readerVersion by remember { mutableStateOf(0) }
     var showUrlTools by remember { mutableStateOf(false) }
@@ -605,7 +606,7 @@ fun TabbedBrowserScreen(
             // Document-start user scripts, per tab (same as BrowserScreen). The
             // onPageStarted fallback in VictoriousWebViewClient covers the rest.
             UserScriptInjector.installAll(this, UserScriptStore.get(appContext).scripts.value)
-            ExtensionEngine.attachBridgeIfNeeded(this)
+            ExtensionEngine.attach(this, privateTab)
             if (!privateTab) {
                 addJavascriptInterface(
                     object {
@@ -675,6 +676,7 @@ fun TabbedBrowserScreen(
                 privacyStartJs = privacyStartJs,
                 onExternalUri = { u -> handleExternalUri(u) },
                 onRenderGone = { crashed -> handleRenderGone(tabId, crashed) },
+                isPrivateTab = { tabStore.get(tabId)?.incognito == true },
             )
             webChromeClient = VictoriousWebChromeClient(
                 onProgressChanged = { p ->
@@ -1317,6 +1319,11 @@ fun TabbedBrowserScreen(
                     runCatching { URI(u).host?.lowercase() }.getOrNull()
                 }
                 val extsPaused = activeHost != null && activeHost in pausedHosts
+                val userscriptsRunning = run {
+                    val tab = activeId?.let { tabStore.get(it) }
+                    @Suppress("UNUSED_EXPRESSION") installedUserscripts // recount when scripts change
+                    extStore.runningOn(tab?.url, tab?.incognito == true).size
+                }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     @Composable
                     fun item(label: String, enabled: Boolean = true, keepOpen: Boolean = false, action: () -> Unit) {
@@ -1407,10 +1414,14 @@ fun TabbedBrowserScreen(
                         item("Screenshot → evidence") { captureShot() }
                         if (certs[activeId ?: ""] != null) item("Certificate info") { showCertInfo = true }
                         HorizontalDivider()
-                        item(if (extsPaused) "Extensions: off here" else "Extensions: on here", enabled = activeHost != null) {
+                        item(
+                            if (extsPaused) "Userscripts on this site: off (tap to turn on)"
+                            else "Userscripts on this site: $userscriptsRunning running",
+                            enabled = activeHost != null,
+                        ) {
                             activeHost?.let { extStore.setHostPaused(it, it !in pausedHosts) }
                         }
-                        item("Extensions") { onOpenExtensions() }
+                        item("Userscripts") { onOpenExtensions() }
                         item("User scripts") { onOpenScripts() }
                         item("Fleet panels…") { showSwitcher = true }
                     }

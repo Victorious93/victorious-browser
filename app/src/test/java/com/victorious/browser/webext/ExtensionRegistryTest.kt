@@ -49,6 +49,7 @@ class ExtensionRegistryTest {
     @Test fun forPageRespectsRunAtMatchAndPause() {
         val reg = ExtensionRegistry(newId = { "a" })
         reg.install(src(runAt = "document-start"))
+        reg.setEnabled("a", true) // new scripts start off
         assertEquals(1, reg.forPage("https://www.example.com/x", RunAt.DOCUMENT_START).size)
         assertEquals(0, reg.forPage("https://www.example.com/x", RunAt.DOCUMENT_IDLE).size)
         assertEquals(0, reg.forPage("https://other.com/x", RunAt.DOCUMENT_START).size)
@@ -59,6 +60,7 @@ class ExtensionRegistryTest {
     @Test fun gmValuesRequireGrantAndCap() {
         val reg = ExtensionRegistry(newId = { "a" })
         reg.install(src(grant = "GM_log")) // also adds get/set via template when grant nonblank
+        reg.setEnabled("a", true)
         assertTrue(reg.setValue("a", "k", "\"v\""))
         assertEquals("\"v\"", reg.getValue("a", "k"))
         assertEquals(listOf("k"), reg.listValues("a"))
@@ -74,6 +76,7 @@ class ExtensionRegistryTest {
     @Test fun codecRoundTrip() {
         val reg = ExtensionRegistry(clock = { 99L }, newId = { "id" })
         reg.install(src(grant = "GM_log"))
+        reg.setEnabled("id", true)
         reg.setValue("id", "k", "\"hello\"")
         val raw = ExtensionCodec.encode(reg.extensions, reg.snapshotValues())
         val decoded = ExtensionCodec.decode(raw)
