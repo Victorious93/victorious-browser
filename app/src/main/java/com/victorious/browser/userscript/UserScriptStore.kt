@@ -54,6 +54,12 @@ class UserScriptStore private constructor(context: Context) {
         }
     }
 
+    /** Replaces every user script (used by Backup & restore). */
+    fun replaceAll(list: List<UserScript>) {
+        _scripts.value = list
+        persist()
+    }
+
     companion object {
         private const val PREFS = "user_scripts"
         private const val KEY = "scripts_json"

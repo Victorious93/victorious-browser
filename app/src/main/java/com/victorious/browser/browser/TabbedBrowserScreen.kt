@@ -234,6 +234,7 @@ fun TabbedBrowserScreen(
     val neverSaveOrigins by passwordStore.neverSaveOrigins.collectAsState()
     val savePasswordsEnabled by passwordStore.savePasswordsEnabled.collectAsState()
     var showPasswords by remember { mutableStateOf(false) }
+    var showBackupRestore by remember { mutableStateOf(false) }
     var pendingSaveProposal by remember { mutableStateOf<SavePromptProposal?>(null) }
     var showFillPicker by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -1345,6 +1346,7 @@ fun TabbedBrowserScreen(
                         item("History") { showHistory = true }
                         item("Bookmarks") { showBookmarks = true }
                         item("Passwords") { showPasswords = true }
+                        item("Backup & restore") { showBackupRestore = true }
                         item("Downloads") { showDownloads = true }
                         HorizontalDivider()
                         item("Find in page") { showFind = true }
@@ -1836,6 +1838,10 @@ fun TabbedBrowserScreen(
             onRemove = { bm -> bookmarkStore.remove(bm.url) },
             onImportBookmarks = { candidates -> bookmarkStore.importBookmarks(candidates) },
         )
+    }
+
+    if (showBackupRestore) {
+        com.victorious.browser.backup.BackupRestoreSheet(onDismiss = { showBackupRestore = false })
     }
 
     if (showPasswords) {

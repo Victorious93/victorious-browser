@@ -237,6 +237,57 @@ class AdblockListManager internal constructor(
         rebuildMatcherSync(updated)
     }
 
+    /**
+     * Restores ad-block list subscriptions from a backup (used by Backup & restore): preset
+     * on/off flags and custom https:// list URLs. Downloaded list contents are never part of a
+     * backup; restored custom lists download on the next update.
+     *
+     * Merge keeps existing custom lists and adds missing backup ones (matched by URL); Replace
+     * removes custom lists that are not in the backup. Preset flags always follow the backup.
+     */
+    fun restoreSubscriptions(
+        presetEnabled: Map<String, Boolean>,
+        custom: List<Triple<String, String, Boolean>>,
+        replace: Boolean,
+    ) {
+        val current = _lists.value
+        val presets = current.filter { it.isPreset }.map { p ->
+            presetEnabled[p.id]?.let { p.copy(enabled = it) } ?: p
+        }
+        val existingCustom = current.filterNot { it.isPreset }
+        val backupCustom = ArrayList<AdblockListInfo>()
+        for ((name, rawUrl, enabled) in custom) {
+            val url = AdblockListPolicy.validateListUrl(rawUrl) ?: continue
+            if (backupCustom.any { it.url.equals(url, ignoreCase = true) }) continue
+            if (backupCustom.size >= AdblockListPolicy.MAX_CUSTOM_LISTS) break
+            val prior = existingCustom.firstOrNull { it.url.equals(url, ignoreCase = true) }
+            backupCustom.add(
+                prior?.copy(enabled = enabled)
+                    ?: AdblockListInfo(
+                        id = "custom_" + java.util.UUID.randomUUID().toString().take(8),
+                        name = name.trim().ifEmpty { AdblockListPolicy.deriveListName(url) },
+                        description = url,
+                        url = url,
+                        isPreset = false,
+                        enabled = enabled,
+                    ),
+            )
+        }
+        val customOut = if (replace) {
+            backupCustom
+        } else {
+            (existingCustom + backupCustom.filter { b -> existingCustom.none { it.url.equals(b.url, ignoreCase = true) } })
+                .take(AdblockListPolicy.MAX_CUSTOM_LISTS)
+        }
+        if (replace) {
+            val keptIds = customOut.map { it.id }.toSet()
+            existingCustom.filter { it.id !in keptIds }.forEach { listFile(it.id).delete() }
+        }
+        val updated = presets + customOut
+        saveMetadata(updated)
+        rebuildMatcherSync(updated)
+    }
+
     /** Load previously saved filter lists from disk and populate [AdblockEngine]. */
     fun loadSavedSync() {
         rebuildMatcherSync(_lists.value)

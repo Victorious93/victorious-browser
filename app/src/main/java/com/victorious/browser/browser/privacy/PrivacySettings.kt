@@ -68,6 +68,13 @@ class PrivacySettings private constructor(context: Context) {
         prefs.edit().putStringSet(key, v).apply()
     }
 
+    /** Replaces the whole fireproof list (used by Backup & restore). */
+    fun replaceFireproof(hosts: Set<String>) = putSet(K_FIREPROOF, _fireproof, hosts)
+
+    /** Replaces the tracker-blocking exception list (used by Backup & restore). */
+    fun replaceAllowlist(hosts: Set<String>) =
+        putSet(K_ALLOW, _allowlist, hosts.mapNotNull { HostUtil.normalizeHost(it) }.toSet())
+
     companion object {
         private const val PREFS = "privacy_protections"
         private const val K_BLOCK = "block_trackers"

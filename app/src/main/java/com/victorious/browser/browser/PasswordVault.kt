@@ -351,6 +351,20 @@ class PasswordStore internal constructor(
         }
     }
 
+    /** Replaces every saved login (used by Backup & restore). Entries are re-checked against origin policy. */
+    fun replaceAll(list: List<SavedCredential>) {
+        _credentials.value = list.filter {
+            it.password.isNotEmpty() && PasswordOriginPolicy.isOriginEligible(it.origin)
+        }
+        persistCredentials()
+    }
+
+    /** Replaces the "Never save" list (used by Backup & restore). */
+    fun replaceNeverSave(origins: Set<String>) {
+        _neverSaveOrigins.value = origins.mapNotNull { PasswordOriginPolicy.normalizeOrigin(it) }.toSet()
+        storage.writeNeverSaveOrigins(_neverSaveOrigins.value)
+    }
+
     private fun persistCredentials() {
         storage.writeCredentialsJson(encodeCredentials(_credentials.value))
     }

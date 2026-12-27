@@ -164,6 +164,13 @@ class BrowserPrefs private constructor(context: Context) {
         prefs.edit().putStringSet(KEY_ADBLOCK_ALLOWLIST, next).apply()
     }
 
+    /** Replaces the per-site ad-block allowlist (used by Backup & restore). */
+    fun replaceAdblockAllowlist(hosts: Set<String>) {
+        val next = hosts.mapNotNull { HostUtil.normalizeHost(it) }.toSet()
+        _adblockAllowlist.value = next
+        prefs.edit().putStringSet(KEY_ADBLOCK_ALLOWLIST, next).apply()
+    }
+
     fun isAdblockAllowed(host: String?): Boolean =
         host != null && _adblockAllowlist.value.any { HostUtil.matchesSuffix(host.lowercase(), it) }
 

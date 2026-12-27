@@ -154,6 +154,12 @@ class SitePermissionStore private constructor(context: Context) {
         persist()
     }
 
+    /** Replaces every stored per-site decision (used by Backup & restore). */
+    fun replaceAll(map: Map<String, Map<SitePermission, PermissionDecision>>) {
+        _sites.value = map
+        persist()
+    }
+
     private fun persist() {
         prefs.edit().putString(KEY, SitePermissionLogic.encode(_sites.value)).apply()
     }
