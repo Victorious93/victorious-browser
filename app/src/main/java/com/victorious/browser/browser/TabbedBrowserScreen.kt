@@ -145,6 +145,9 @@ import com.victorious.browser.browser.privacy.FireSheet
 import com.victorious.browser.browser.privacy.PrivacyDashboardSheet
 import com.victorious.browser.browser.privacy.PrivacyInjector
 import com.victorious.browser.browser.privacy.PrivacySettings
+import com.victorious.browser.browser.privacy.AdblockSafety
+import com.victorious.browser.browser.privacy.AdblockSheet
+import com.victorious.browser.browser.privacy.HostUtil
 import com.victorious.browser.browser.privacy.PrivacySettingsSheet
 import com.victorious.browser.browser.privacy.PrivacyShieldIcon
 import com.victorious.browser.browser.privacy.PrivacyStats
@@ -308,9 +311,13 @@ fun TabbedBrowserScreen(
     val fireproofHosts by privacy.fireproof.collectAsState()
     val privacyPages by PrivacyStats.pages.collectAsState()
     val sessionBlocked by PrivacyStats.sessionBlocked.collectAsState()
+    val sessionAdBlocked by PrivacyStats.sessionAdBlocked.collectAsState()
+    val adBlocking by browserPrefs.adBlocking.collectAsState()
+    val adblockAllowlist by browserPrefs.adblockAllowlist.collectAsState()
     var showDashboard by remember { mutableStateOf(false) }
     var showFire by remember { mutableStateOf(false) }
     var showPrivacySettings by remember { mutableStateOf(false) }
+    var showAdblockSheet by remember { mutableStateOf(false) }
 
     // Round 1 "sites just work": uploads, fullscreen, external schemes, site perms, pop-ups, crash recovery.
     val activity = context as? Activity
@@ -664,6 +671,7 @@ fun TabbedBrowserScreen(
                 },
                 tabId = tabId,
                 privacy = privacy,
+                browserPrefs = browserPrefs,
                 privacyStartJs = privacyStartJs,
                 onExternalUri = { u -> handleExternalUri(u) },
                 onRenderGone = { crashed -> handleRenderGone(tabId, crashed) },
@@ -1256,11 +1264,20 @@ fun TabbedBrowserScreen(
             }
             Spacer(Modifier.weight(1f))
 
+            // Compact neon ad-block shield chip showing blocked requests on the current page.
+            val pageAdBlocked = activeId?.let { privacyPages[it]?.adBlockedCount } ?: 0
+            val activeChipHost = activeTab?.url?.let { runCatching { URI(it).host?.lowercase() }.getOrNull() }
+            val adSiteAllowed = activeChipHost != null && adblockAllowlist.any { HostUtil.matchesSuffix(activeChipHost, it) }
+            if (adBlocking || pageAdBlocked > 0) {
+                val chipLabel = if (adSiteAllowed) "ADS OFF" else "ADS $pageAdBlocked"
+                ReconChip(chipLabel, if (pageAdBlocked > 0) NeonMagenta else NeonCyan) { showAdblockSheet = true }
+            }
+
             // Privacy Dashboard shield + Fire button (brand-drawn glyphs).
-            val pageBlocked = activeId?.let { privacyPages[it]?.blockedCount } ?: 0
+            val pageBlocked = activeId?.let { privacyPages[it]?.totalBlockedCount } ?: 0
             IconButton(onClick = { showDashboard = true }) {
                 Box(contentAlignment = Alignment.Center) {
-                    PrivacyShieldIcon(active = privacyBlocking)
+                    PrivacyShieldIcon(active = privacyBlocking || adBlocking)
                     if (pageBlocked > 0) {
                         Text(
                             pageBlocked.coerceAtMost(99).toString(),
@@ -1358,6 +1375,13 @@ fun TabbedBrowserScreen(
                         val fp = activeHost != null && privacy.isFireproof(activeHost)
                         item(if (fp) "Fireproofed (tap to remove)" else "Fireproof this site", enabled = activeHost != null) {
                             activeHost?.let { h -> if (fp) privacy.removeFireproof(fireproofHosts.firstOrNull { f -> h == f || h.endsWith(".$f") } ?: h) else privacy.addFireproof(h) }
+                        }
+                        item("Ad blocking") { showAdblockSheet = true }
+                        if (adBlocking && activeHost != null && !AdblockSafety.isBypassedHost(activeHost)) {
+                            val siteOff = adblockAllowlist.any { HostUtil.matchesSuffix(activeHost, it) }
+                            item(if (siteOff) "Turn on ad blocking for this site" else "Turn off ad blocking for this site") {
+                                browserPrefs.setAdblockAllowed(activeHost, !siteOff)
+                            }
                         }
                         item("Privacy protections…") { showPrivacySettings = true }
                         item("Site settings…", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) { showSiteSettings = true }
@@ -2130,6 +2154,7 @@ fun TabbedBrowserScreen(
             sessionBlocked = sessionBlocked,
             settings = privacy,
             onOpenSettings = { showDashboard = false; showPrivacySettings = true },
+            onOpenAdblock = { showDashboard = false; showAdblockSheet = true },
             onDismiss = { showDashboard = false },
         )
     }
@@ -2142,7 +2167,22 @@ fun TabbedBrowserScreen(
         )
     }
     if (showPrivacySettings) {
-        PrivacySettingsSheet(settings = privacy, onDismiss = { showPrivacySettings = false })
+        PrivacySettingsSheet(
+            settings = privacy,
+            onOpenAdblock = { showPrivacySettings = false; showAdblockSheet = true },
+            onDismiss = { showPrivacySettings = false },
+        )
+    }
+    if (showAdblockSheet) {
+        val adHost = activeTab?.url?.let { HostUtil.hostOf(it) }
+        val adPageCount = activeId?.let { privacyPages[it]?.adBlockedCount } ?: 0
+        AdblockSheet(
+            host = adHost,
+            pageAdBlocked = adPageCount,
+            sessionAdBlocked = sessionAdBlocked,
+            browserPrefs = browserPrefs,
+            onDismiss = { showAdblockSheet = false },
+        )
     }
 
     if (showCertInfo) {

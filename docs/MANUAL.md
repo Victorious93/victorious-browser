@@ -748,6 +748,12 @@ Privacy features inspired by privacy-first mobile browsers, in Victorious neon. 
 - Clear on exit can't run if Android kills the process outright. Tabs close the next time the browser screen is shown.
 - Not included: email protection, AI chat, app-level tracking protection VPN, sync.
 
+**Ad & tracker blocking (filter lists, opt-in).** Open **⋮ → Ad blocking** (or **⋮ → Privacy protections… → Ad & tracker blocking…**) to turn on filter-list blocking. It is **OFF by default**, and no filter lists are bundled in the APK or downloaded until you opt in.
+- **Built-in presets:** EasyList (ads) and EasyPrivacy (trackers), downloaded directly from `easylist.to` over `https://` on your device under their publishers' licenses, plus optional custom `https://` filter-list URLs (up to 10 MB per list; cross-scheme redirects rejected).
+- **Updates:** Lists auto-refresh at most every 4–7 days (respecting the list's `! Expires:` header) when the app opens and ad blocking is ON. Tap **Update now** to refresh manually. If an update fails, the last good copy is kept. Zero background network runs while ad blocking is OFF.
+- **Per-site allowlist & shield chip:** When ad blocking is on, a compact neon `ADS <count>` chip in the address bar shows how many subresource requests were blocked on the current page (tap it to open Ad blocking). Use **Turn off ad blocking for this site** in the menu or sheet to allowlist a site. Private tabs use the same blocking without persisting per-site stats.
+- **Fleet & navigation safety:** Top-level page navigations are never blocked by filter lists, and loopback, private LAN (RFC1918), Tailscale/Headscale mesh (`100.64.0.0/10`), single-label, `.local`, `.internal`, and `.ts.net` hosts are automatically bypassed so fleet panels keep working whether the local proxy is on or off.
+
 **Tracker list update (optional).** Privacy protections → *Tracker list update*. Enter an `https://` URL (no default is shipped, nothing is fetched until you tap *Update now*). The file is JSON, at most 512 KB:
 
 ```json

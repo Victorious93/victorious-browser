@@ -279,3 +279,20 @@ Built-in QR code scanner (zero Google Play Services)
   ZXing Core (com.google.zxing:core) — Apache License 2.0
     https://github.com/zxing/zxing
     Pure-Java QR decoding with no Google Play Services or ML Kit dependency.
+
+-----------------------------------------------------------------------------
+Ad & tracker filter lists (runtime download only — NOT bundled)
+
+  EasyList (https://easylist.to/easylist/easylist.txt)
+  EasyPrivacy (https://easylist.to/easylist/easyprivacy.txt)
+  License (at publisher): dual-licensed under GPLv3 and Creative Commons
+    Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+    https://easylist.to/
+
+  NO EasyList, EasyPrivacy, uBlock, or other third-party filter-list contents
+  are bundled in this repository, APK assets, or test fixtures. Filter lists
+  are downloaded on the user's device at runtime from their publishers under
+  their own licenses only after the user enables Ad blocking or taps Update
+  now. Users may also subscribe to their own https:// filter-list URLs under
+  each list publisher's license. The Adblock Plus parser and matcher are
+  first-party pure Kotlin with zero added third-party dependencies.
