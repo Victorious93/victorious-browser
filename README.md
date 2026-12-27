@@ -25,7 +25,7 @@ Works on its own; fleet integration (droidcommand-AI) is optional
 - Check link: see where a link goes before you open it. Expands short links and redirect chains without loading the page, spots lookalike and disguised addresses offline, reads the certificate, domain age, DNS and free reputation lists (PhishTank; URLhaus, Google Safe Browsing and VirusTotal with your own keys), and gives one verdict: Looks safe, Caution or Dangerous. Works from the share sheet ("Check link"), long-press, the ⋮ menu, and Fleet tools. History stays on the phone.
 - Lookup & Reverse Lookup: phone, address/ZIP, email, IP and domain lookups with automatic type detection, free offline and user-triggered online checks (RDAP, DNS-over-HTTPS, OpenStreetMap Nominatim), and shortcuts to public lookup sites that open in a private tab. Works from Fleet tools, the ⋮ menu, the share sheet and the text-highlight menu ("Look up in Victorious"). An optional personal API key is stored encrypted and off by default.
 - Deep Research OSINT hub: dork composer, phone / email / username / domain-IP lookups, reverse image search, and a case notebook. Public sources only.
-- Opt-in privacy protections, including Fire, Fireproof, and a Privacy Dashboard.
+- Opt-in privacy protections, including Fire, Fireproof, Privacy Dashboard, and runtime-downloaded Ad & tracker filter-list blocking (EasyList, EasyPrivacy, and custom `https://` lists; off by default, never bundled in the APK).
 - Mesh reachability: resolve and probe mesh-flagged fleet panels before opening them.
 - Optional fleet control bridge (`EXTERNAL_NODE` in the droidcommand-AI protocol). External control is off by default; the browser's core features work without it.
 - Also in the Fleet tools menu: recon workbench, scanner, fuzz/templates, Net ID / spoof, defensive anti-phish, userscript extensions (not Chrome / `.crx` extensions), inspection-CA helper, evidence logger, fleet export, and a Metasploit RPC console.
@@ -76,4 +76,4 @@ Issues and pull requests are welcome. Please describe what you changed and why, 
 
 This repository does not include a `LICENSE` file.
 
-Third-party open-source licenses and attributions (LittleProxy and Netty under Apache-2.0, Bouncy Castle under the Bouncy Castle Licence, AndroidX, and others) are listed in [NOTICE](NOTICE).
+Third-party open-source licenses and attributions (LittleProxy and Netty under Apache-2.0, Bouncy Castle under the Bouncy Castle Licence, AndroidX, and others) are listed in [NOTICE](NOTICE). Optional ad/tracker filter lists (EasyList, EasyPrivacy, and user custom URLs) are **not** bundled or distributed with this app; they are downloaded directly from their publishers at runtime under their own licenses.

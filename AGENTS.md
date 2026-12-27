@@ -60,6 +60,8 @@ Keep this section current: check off or remove items when they ship, and add new
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
 
+- 2026-12-27 — Victorious: added opt-in runtime-downloaded ad & tracker filter-list blocking (pure-Kotlin Adblock Plus parser/indexed matcher, EasyList/EasyPrivacy presets + custom https:// lists, element hiding, per-site allowlist, neon address-bar shield chip, and fleet/local/mesh bypasses); lists are never bundled in the repo or APK.
+
 - 2026-12-27 — Victorious: merged the earlier separate agent files (Claude tasks, ChatGPT tasks, and the shared handoff log) into this single AGENTS.md. The earlier handoff notes are kept below.
 
 ### Earlier handoff notes (from the former shared handoff log)
