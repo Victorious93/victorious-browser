@@ -138,6 +138,38 @@ class ExtensionRegistry(
 
     fun snapshotValues(): Map<String, Map<String, String>> = values.mapValues { it.value.toMap() }
 
+    /** The store as its on-disk JSON document (used by Backup & restore). */
+    fun exportJson(): String = ExtensionCodec.encode(extensions, snapshotValues())
+
+    private fun nameKey(e: Extension) = e.name.trim().lowercase() + "\u0000" + e.namespace.trim().lowercase()
+
+    /**
+     * Restores userscript extensions from a backup document (used by Backup & restore).
+     * Merge: keep installed scripts; add backup scripts whose name + namespace is not installed.
+     * Replace: the backup's scripts and their saved values become the installed set.
+     * Returns how many scripts were added.
+     */
+    fun restoreBackup(json: String, replace: Boolean): Int {
+        val decoded = ExtensionCodec.decode(json)
+        if (replace) {
+            extensions = decoded.extensions
+            values.clear()
+            decoded.values.forEach { (id, kv) -> if (extensions.any { it.id == id }) values[id] = kv.toMutableMap() }
+            return extensions.size
+        }
+        val seen = extensions.map { nameKey(it) }.toHashSet()
+        val ids = extensions.map { it.id }.toHashSet()
+        var added = 0
+        for (e in decoded.extensions) {
+            if (!seen.add(nameKey(e))) continue
+            val id = if (ids.add(e.id)) e.id else java.util.UUID.randomUUID().toString().also { ids.add(it) }
+            extensions = extensions + e.copy(id = id)
+            decoded.values[e.id]?.let { values[id] = it.toMutableMap() }
+            added++
+        }
+        return added
+    }
+
     companion object {
         const val MAX_SOURCE_BYTES = 2 * 1024 * 1024
         const val MAX_EXTENSIONS = 100

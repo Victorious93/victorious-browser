@@ -59,6 +59,12 @@ class BookmarkStore private constructor(context: Context) {
         prefs.edit().putString(KEY, encodeBookmarks(_bookmarks.value)).apply()
     }
 
+    /** Replaces every bookmark (used by Backup & restore). */
+    fun replaceAll(list: List<Bookmark>) {
+        _bookmarks.value = list
+        persist()
+    }
+
     companion object {
         private const val PREFS = "browser_bookmarks"
         private const val KEY = "bookmarks_json"

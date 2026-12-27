@@ -95,6 +95,9 @@ class HistoryStore private constructor(context: Context) {
     fun retitle(url: String, title: String) = set(HistoryLogic.retitle(_entries.value, url, title))
     fun remove(url: String) = set(_entries.value.filterNot { it.url == url })
     fun clear() = set(emptyList())
+    /** Replaces the whole history (used by Backup & restore). */
+    fun replaceAll(list: List<HistoryEntry>) = set(list.filter { HistoryLogic.isRecordable(it.url) }.take(HistoryLogic.MAX_ENTRIES))
+
     /** Keep only entries matching [keep] (used by Fire). */
     fun retain(keep: (HistoryEntry) -> Boolean) = set(_entries.value.filter(keep))
 
