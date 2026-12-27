@@ -2,6 +2,7 @@ package com.victorious.browser.backup
 
 import com.victorious.browser.browser.Bookmark
 import com.victorious.browser.browser.HistoryEntry
+import com.victorious.browser.browser.ReadingListItem
 import com.victorious.browser.webext.ExtensionCodec
 import com.victorious.browser.webext.ExtensionRegistry
 import com.victorious.browser.browser.PermissionDecision
@@ -49,6 +50,10 @@ class BackupRestoreTest {
         userScripts = listOf(UserScript("u1", "Hello", "example.com", "console.log(1)", true)),
         userscriptExtensionsJson = ExtensionCodec.encode(emptyList(), emptyMap()),
         history = listOf(HistoryEntry("https://history.example/page", "History page", 1_700_000_000_000L, 3)),
+        readingList = listOf(
+            ReadingListItem("r1", "https://read.example/one", "Read one", 10L, read = false),
+            ReadingListItem("r2", "https://read.example/two", "Read two", 11L, read = true),
+        ),
         passwords = listOf(SavedCredential("c1", "https://example.com", "example.com", "alice", "s3cret-pw", 1L, 2L)),
         neverSaveOrigins = listOf("https://never.example"),
     )
@@ -78,6 +83,7 @@ class BackupRestoreTest {
         assertEquals(sample().fireproof, back.fireproof)
         assertEquals(sample().userScripts, back.userScripts)
         assertEquals(sample().history, back.history)
+        assertEquals(sample().readingList, back.readingList)
         assertNotNull(back.userscriptExtensionsJson)
         assertEquals(
             ExtensionCodec.decode(sample().userscriptExtensionsJson).extensions,
@@ -179,9 +185,9 @@ class BackupRestoreTest {
     @Test
     fun unknown_sections_are_kept_aside_and_skipped() {
         val root = JSONObject(String(BackupPayloadCodec.encode(sample())))
-        root.getJSONObject("sections").put("readingList", JSONObject().put("items", org.json.JSONArray()))
+        root.getJSONObject("sections").put("futureSection", JSONObject().put("items", org.json.JSONArray()))
         val decoded = BackupPayloadCodec.decode(root.toString().toByteArray())
-        assertEquals(listOf("readingList"), decoded.unknownSections)
+        assertEquals(listOf("futureSection"), decoded.unknownSections)
         assertEquals(2, decoded.bookmarks?.size)
     }
 
@@ -226,6 +232,73 @@ class BackupRestoreTest {
         root.getJSONObject("sections").getJSONObject("settings").put("proxyCaPrivateKey", "AAAA")
         val decoded = BackupPayloadCodec.decode(root.toString().toByteArray())
         assertFalse(decoded.settings!!.containsKey("proxyCaPrivateKey"))
+    }
+
+    @Test
+    fun reading_list_backup_holds_entries_only_not_offline_files() {
+        val withCopy = sample().copy(
+            readingList = listOf(
+                ReadingListItem(
+                    "r1", "https://read.example/one", "Read one", 10L, read = true,
+                    offlineArchive = "abc123.mht", offlineText = "abc123.txt", offlineBytes = 4096, faviconFile = "fav_abc123.png",
+                ),
+                ReadingListItem("r2", "file:///sdcard/x.html", "Not a web page", 12L),
+            ),
+        )
+        val json = String(BackupPayloadCodec.encode(withCopy))
+        assertFalse(json.contains(".mht"))
+        assertFalse(json.contains("abc123"))
+        assertFalse(json.contains("fav_"))
+        val back = BackupPayloadCodec.decode(json.toByteArray()).readingList!!
+        assertEquals(1, back.size)
+        assertEquals("https://read.example/one", back[0].url)
+        assertTrue(back[0].read)
+        assertNull(back[0].offlineArchive)
+        assertNull(back[0].offlineText)
+        assertEquals(0L, back[0].offlineBytes)
+        assertEquals(2, withCopy.count(BackupSection.READING_LIST))
+        assertTrue(BackupSection.READING_LIST.defaultSelected)
+        assertNull(withCopy.only(setOf(BackupSection.BOOKMARKS)).readingList)
+    }
+
+    @Test
+    fun reading_list_merge_keeps_mine_and_replace_uses_backup() {
+        val mine = listOf(
+            ReadingListItem("m1", "https://a.example/", "Mine A", 1L, read = true, offlineArchive = "aaa.mht", offlineBytes = 10),
+            ReadingListItem("m2", "https://only-mine.example/", "Only mine", 2L),
+        )
+        val backup = listOf(
+            ReadingListItem("b1", "https://A.example/#top", "Backup A", 3L),
+            ReadingListItem("b2", "https://new.example/", "New", 4L),
+        )
+        val merged = BackupMerge.readingList(mine, backup, RestoreMode.MERGE)
+        assertEquals(listOf("https://a.example/", "https://only-mine.example/", "https://new.example/"), merged.result.map { it.url })
+        assertEquals("Mine A", merged.result[0].title)
+        assertTrue(merged.result[0].read)
+        assertEquals("aaa.mht", merged.result[0].offlineArchive)
+        assertEquals(1, merged.added)
+        assertEquals(1, merged.skippedDuplicates)
+
+        val replaced = BackupMerge.readingList(mine, backup, RestoreMode.REPLACE)
+        assertEquals(listOf("https://A.example/#top", "https://new.example/"), replaced.result.map { it.url })
+        // A page still listed keeps the offline copy already on this phone.
+        assertEquals("aaa.mht", replaced.result[0].offlineArchive)
+        assertEquals("m1", replaced.result[0].id)
+    }
+
+    @Test
+    fun settings_merge_keeps_current_settings_in_repository_source() {
+        val candidates = listOf(
+            "src/main/java/com/victorious/browser/backup/BackupRepository.kt",
+            "app/src/main/java/com/victorious/browser/backup/BackupRepository.kt",
+        ).map { java.io.File(it) }
+        val src = candidates.firstOrNull { it.exists() }?.readText()!!
+        assertTrue(src.contains("if (replace) applySettings(p.settings.orEmpty())"))
+        val mgr = listOf(
+            "src/main/java/com/victorious/browser/browser/privacy/AdblockListManager.kt",
+            "app/src/main/java/com/victorious/browser/browser/privacy/AdblockListManager.kt",
+        ).map { java.io.File(it) }.firstOrNull { it.exists() }?.readText()!!
+        assertTrue(mgr.contains("if (replace) presetEnabled[p.id]"))
     }
 
     @Test

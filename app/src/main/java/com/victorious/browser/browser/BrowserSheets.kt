@@ -781,6 +781,7 @@ internal fun LinkMenuDialog(
     onPreview: (() -> Unit)? = null,
     onReverseImage: (() -> Unit)? = null,
     onCheckLink: (() -> Unit)? = null,
+    onAddToReadingList: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -805,6 +806,7 @@ internal fun LinkMenuDialog(
                 item("Copy link", onCopy)
                 item("Share link", onShare)
                 item("Bookmark link", onBookmark)
+                if (onAddToReadingList != null && !isImage) item("Add to reading list", onAddToReadingList)
                 item(if (isImage) "Download image" else "Download link", onDownload)
                 if (onReverseImage != null) item("Reverse image search", onReverseImage)
             }

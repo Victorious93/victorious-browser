@@ -43,6 +43,7 @@ fun NewTabPage(
     onOpenTool: (String) -> Unit,
     onShowAllTools: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenReadingList: (() -> Unit)? = null,
 ) {
     Column(
         modifier
@@ -77,6 +78,17 @@ fun NewTabPage(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = NeonMagenta.copy(alpha = 0.14f),
                         labelColor = NeonMagenta,
+                    ),
+                )
+            }
+            if (onOpenReadingList != null) {
+                FilterChip(
+                    selected = false,
+                    onClick = onOpenReadingList,
+                    label = { Text("Reading list") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = NeonCyan.copy(alpha = 0.14f),
+                        labelColor = NeonCyan,
                     ),
                 )
             }

@@ -5,6 +5,8 @@ import com.victorious.browser.browser.BookmarkHtmlCodec
 import com.victorious.browser.browser.HistoryEntry
 import com.victorious.browser.browser.HistoryLogic
 import com.victorious.browser.browser.PasswordOriginPolicy
+import com.victorious.browser.browser.ReadingListItem
+import com.victorious.browser.browser.ReadingListLogic
 import com.victorious.browser.browser.PermissionDecision
 import com.victorious.browser.browser.SavedCredential
 import com.victorious.browser.browser.SitePermission
@@ -25,6 +27,7 @@ enum class BackupSection(val key: String, val label: String, val defaultSelected
     FLEET_PANELS("fleetPanels", "Fleet panels", true),
     SITE_PERMISSIONS("sitePermissions", "Site permissions & fireproof sites", true),
     USER_SCRIPTS("userScripts", "User scripts", true),
+    READING_LIST("readingList", "Reading list", true),
     HISTORY("history", "Browsing history (optional)", false),
     PASSWORDS("passwords", "Saved passwords", false),
     ;
@@ -62,6 +65,8 @@ data class BackupPayload(
     val userscriptExtensionsJson: String? = null,
     /** Browsing history, only when the user ticks it (off by default). */
     val history: List<HistoryEntry>? = null,
+    /** Reading list entries (address, title, date, read state). Never the offline page files. */
+    val readingList: List<ReadingListItem>? = null,
     val passwords: List<SavedCredential>? = null,
     val neverSaveOrigins: List<String>? = null,
     /** Sections found in the file that this app version does not know (skipped on import). */
@@ -74,6 +79,7 @@ data class BackupPayload(
         if (sitePermissions != null || fireproof != null) add(BackupSection.SITE_PERMISSIONS)
         if (userScripts != null || userscriptExtensionsJson != null) add(BackupSection.USER_SCRIPTS)
         if (history != null) add(BackupSection.HISTORY)
+        if (readingList != null) add(BackupSection.READING_LIST)
         if (passwords != null) add(BackupSection.PASSWORDS)
     }
 
@@ -83,6 +89,7 @@ data class BackupPayload(
         BackupSection.FLEET_PANELS -> fleetPanels?.size ?: 0
         BackupSection.SITE_PERMISSIONS -> (sitePermissions?.size ?: 0) + (fireproof?.size ?: 0)
         BackupSection.USER_SCRIPTS -> (userScripts?.size ?: 0) + extensionCount(userscriptExtensionsJson)
+        BackupSection.READING_LIST -> readingList?.size ?: 0
         BackupSection.HISTORY -> history?.size ?: 0
         BackupSection.PASSWORDS -> passwords?.size ?: 0
     }
@@ -102,6 +109,7 @@ data class BackupPayload(
         userScripts = userScripts.takeIf { BackupSection.USER_SCRIPTS in keep },
         userscriptExtensionsJson = userscriptExtensionsJson.takeIf { BackupSection.USER_SCRIPTS in keep },
         history = history.takeIf { BackupSection.HISTORY in keep },
+        readingList = readingList.takeIf { BackupSection.READING_LIST in keep },
         passwords = passwords.takeIf { BackupSection.PASSWORDS in keep },
         neverSaveOrigins = neverSaveOrigins.takeIf { BackupSection.PASSWORDS in keep },
     )
@@ -227,6 +235,19 @@ object BackupPayloadCodec {
                 arr.put(JSONObject().put("url", h.url).put("title", h.title).put("t", h.lastVisited).put("n", h.visits))
             }
             sections.put(BackupSection.HISTORY.key, JSONObject().put("items", arr))
+        }
+        p.readingList?.let { list ->
+            val arr = JSONArray()
+            ReadingListLogic.forBackup(list).forEach { e ->
+                arr.put(
+                    JSONObject().put("id", e.id).put("url", e.url).put("title", e.title)
+                        .put("added", e.addedAt).put("read", e.read),
+                )
+            }
+            sections.put(
+                BackupSection.READING_LIST.key,
+                JSONObject().put("version", ReadingListLogic.EXPORT_VERSION).put("items", arr),
+            )
         }
         p.passwords?.let { list ->
             val arr = JSONArray()
@@ -417,6 +438,11 @@ object BackupPayloadCodec {
             }
         }
 
+        val readingList = sections.optJSONObject(BackupSection.READING_LIST.key)?.let { s ->
+            val arr = s.optJSONArray("items") ?: JSONArray()
+            ReadingListLogic.forBackup(ReadingListLogic.decode(arr.toString()))
+        }
+
         return BackupPayload(
             createdAt = root.optLong("createdAt", 0L),
             bookmarks = bookmarks,
@@ -428,6 +454,7 @@ object BackupPayloadCodec {
             userScripts = scripts,
             userscriptExtensionsJson = extensionsExport,
             history = history,
+            readingList = readingList,
             passwords = passwords,
             neverSaveOrigins = neverSave,
             unknownSections = unknown,
@@ -535,6 +562,15 @@ object BackupMerge {
         }
         val sorted = out.sortedByDescending { it.lastVisited }.take(HistoryLogic.MAX_ENTRIES)
         return MergeOutcome(sorted, (sorted.size - base.size).coerceAtLeast(0), dup)
+    }
+
+    /** Merge: keep current entries, add backup pages not already listed (by URL). Replace: backup list. */
+    fun readingList(existing: List<ReadingListItem>, incoming: List<ReadingListItem>, mode: RestoreMode): MergeOutcome<ReadingListItem> {
+        val (out, _) = ReadingListLogic.restoreFromBackup(existing, incoming, mode == RestoreMode.REPLACE)
+        val baseKeys = if (mode == RestoreMode.REPLACE) emptySet() else existing.map { ReadingListLogic.dedupeKey(it.url) }.toSet()
+        val added = out.count { ReadingListLogic.dedupeKey(it.url) !in baseKeys }
+        val dup = if (mode == RestoreMode.REPLACE) 0 else incoming.count { ReadingListLogic.dedupeKey(it.url) in baseKeys }
+        return MergeOutcome(out, added, dup)
     }
 
     fun stringSet(existing: Collection<String>, incoming: Collection<String>, mode: RestoreMode): Set<String> =

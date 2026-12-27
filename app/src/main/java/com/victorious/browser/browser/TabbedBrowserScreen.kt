@@ -321,6 +321,16 @@ fun TabbedBrowserScreen(
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showAdblockSheet by remember { mutableStateOf(false) }
 
+    // Reading list + offline pages.
+    val readingListStore = remember { ReadingListStore.get(appContext) }
+    val readingList by readingListStore.items.collectAsState()
+    val saveOfflineToo by readingListStore.saveOfflineToo.collectAsState()
+    var showReadingList by remember { mutableStateOf(false) }
+    var readingStorageBytes by remember { mutableStateOf(0L) }
+    var offlineViewVersion by remember { mutableStateOf(0) }
+    // tabId -> (original page URL, file:// URL of the saved copy) while a tab shows an offline copy.
+    val offlineViews = remember { mutableStateMapOf<String, Pair<String, String>>() }
+
     // Round 1 "sites just work": uploads, fullscreen, external schemes, site perms, pop-ups, crash recovery.
     val activity = context as? Activity
     val sitePerms = remember { SitePermissionStore.get(appContext) }
@@ -643,12 +653,28 @@ fun TabbedBrowserScreen(
             webViewClient = VictoriousWebViewClient(
                 onUrlChanged = { url ->
                     if (readerTabs.onUrlChanged(tabId, url)) readerVersion++
+                    val offlineView = offlineViews[tabId]
+                    val stillOffline = offlineView != null && url.startsWith("file://", ignoreCase = true)
+                    if (offlineView != null && !stillOffline && !url.equals("about:blank", ignoreCase = true)) {
+                        // The user followed a link out of the offline copy: back to normal browsing.
+                        offlineViews.remove(tabId)
+                        offlineViewVersion++
+                        settings.allowFileAccess = false
+                        applyJsForHost(this, SitePermissionLogic.hostKey(url), tabStore.get(tabId)?.incognito == true)
+                    }
                     val keepNewTab = isNewTabUrl(tabStore.get(tabId)?.url) &&
                         (url.equals("about:blank", ignoreCase = true) || url.isBlank())
-                    if (!keepNewTab) tabStore.updateUrl(tabId, url)
+                    if (stillOffline) {
+                        // Keep showing the original page address instead of the local file path.
+                        tabStore.updateUrl(tabId, offlineView!!.first)
+                    } else if (!keepNewTab) tabStore.updateUrl(tabId, url)
                     tabStore.updateNav(tabId, canGoBack(), canGoForward())
-                    // Per-site JavaScript on/off.
-                    applyJsForHost(this, SitePermissionLogic.hostKey(url), tabStore.get(tabId)?.incognito == true)
+                    // Per-site JavaScript on/off. Offline copies always keep JavaScript off.
+                    if (stillOffline) {
+                        settings.javaScriptEnabled = false
+                    } else {
+                        applyJsForHost(this, SitePermissionLogic.hostKey(url), tabStore.get(tabId)?.incognito == true)
+                    }
                     // A successful navigation clears any crash banner for this tab.
                     crashedTabs.remove(tabId)
                 },
@@ -659,6 +685,7 @@ fun TabbedBrowserScreen(
                         certs[tabId] = certificate
                         val u = url.orEmpty()
                         val skipHistory = readerTabs.isActive(tabId) ||
+                            offlineViews.containsKey(tabId) ||
                             tabStore.get(tabId)?.incognito == true ||
                             isNewTabUrl(u) || u.equals("about:blank", ignoreCase = true)
                         if (!skipHistory) historyStore.record(u, title.orEmpty())
@@ -735,6 +762,13 @@ fun TabbedBrowserScreen(
                     else -> false // let WebView handle text selection etc.
                 }
             }
+            val offlineStart = offlineViews[tabId]
+            if (offlineStart != null) {
+                settings.allowFileAccess = true
+                settings.javaScriptEnabled = false
+                loadUrl(offlineStart.second)
+                return@apply
+            }
             val loadUrl = if (isNewTabUrl(initialUrl)) "about:blank" else initialUrl
             applyJsForHost(this, SitePermissionLogic.hostKey(loadUrl), privateTab)
             VictoriousWebViewClient.privacyLoad(this, loadUrl, tabId, privacy)
@@ -775,6 +809,7 @@ fun TabbedBrowserScreen(
         consoleLogs.remove(id)
         PrivacyStats.remove(id)
         if (readerTabs.remove(id)) readerVersion++
+        if (offlineViews.remove(id) != null) offlineViewVersion++
         val wasPrivate = tabStore.get(id)?.incognito == true
         tabStore.closeTab(id)
         if (wasPrivate && tabStore.tabs.value.none { it.incognito }) {
@@ -876,6 +911,113 @@ fun TabbedBrowserScreen(
         val url = currentUrl()
         if (url.isBlank()) return
         copyText(url, "Link copied")
+    }
+
+    fun toast(msg: String) = Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
+
+    /** Runs [action] if allowed; refuses internal / non-web pages and private tabs. */
+    fun guardedOfflineAction(url: String?, isPrivate: Boolean, action: () -> Unit) {
+        when (ReadingListLogic.guard(url, isPrivate)) {
+            OfflineGuard.INTERNAL_PAGE -> toast("This page can't be saved. Only web pages can go on the reading list.")
+            OfflineGuard.PRIVATE_TAB -> toast("Not available in private tabs, so private browsing leaves nothing saved.")
+            OfflineGuard.OK -> action()
+        }
+    }
+
+    fun saveOfflineNow(url: String, title: String, tabId: String?) {
+        val wv = tabId?.let { webViews[it] }
+        if (wv == null) {
+            toast("No page to save")
+            return
+        }
+        toast("Saving page for offline…")
+        OfflinePageSaver.save(appContext, wv, url) { result ->
+            when (result) {
+                is OfflinePageSaver.Result.Saved -> {
+                    readingListStore.attachOffline(url, title, result.archive, result.text, result.bytes)
+                    readingStorageBytes = readingListStore.offlineStorageBytes()
+                    val extra = if (result.text != null) " with a text copy" else ""
+                    toast("Saved for offline$extra (" + ReadingListLogic.formatBytes(result.bytes) + ")")
+                }
+                OfflinePageSaver.Result.TooLarge ->
+                    toast("This page is too big to save offline (limit " + ReadingListLogic.formatBytes(ReadingListLogic.MAX_OFFLINE_BYTES) + ")")
+                OfflinePageSaver.Result.Failed -> toast("Couldn't save this page for offline")
+            }
+        }
+    }
+
+    fun saveCurrentForOffline() {
+        val id = activeId
+        val url = currentUrl()
+        val title = activeTab?.title.orEmpty()
+        if (id != null && offlineViews.containsKey(id)) {
+            toast("This tab is already showing an offline copy")
+            return
+        }
+        guardedOfflineAction(url, activeTab?.incognito == true) {
+            saveOfflineNow(url, title, id)
+        }
+    }
+
+    fun addToReadingList(url: String, title: String, favicon: Bitmap?, tabIdForOffline: String?) {
+        if (!readingListStore.add(url, title, favicon)) {
+            toast("Only web pages can go on the reading list")
+            return
+        }
+        if (saveOfflineToo && tabIdForOffline != null) {
+            saveOfflineNow(url, title, tabIdForOffline)
+        } else if (saveOfflineToo) {
+            toast("Added to reading list. Open the page and use ⋮ → Save for offline to keep a copy.")
+        } else {
+            toast("Added to reading list")
+        }
+    }
+
+    fun addCurrentToReadingList() {
+        val id = activeId
+        val url = currentUrl()
+        val title = activeTab?.title.orEmpty()
+        val icon = id?.let { favicons[it] }
+        guardedOfflineAction(url, activeTab?.incognito == true) {
+            addToReadingList(url, title, icon, id)
+        }
+    }
+
+    fun addLinkToReadingList(url: String) {
+        guardedOfflineAction(url, activeTab?.incognito == true) {
+            val samePage = ReadingListLogic.dedupeKey(url) == ReadingListLogic.dedupeKey(currentUrl())
+            addToReadingList(url, "", null, if (samePage) activeId else null)
+        }
+    }
+
+    /** Opens a saved offline copy in a new tab, marked "Offline copy", with JavaScript off. */
+    fun openOfflineCopy(item: ReadingListItem) {
+        val archive = readingListStore.archiveFile(item)
+        val text = readingListStore.textFile(item)
+        val target: java.io.File? = when {
+            archive != null -> archive
+            text != null -> {
+                val html = java.io.File(readingListStore.offlineDir, ReadingListLogic.fileBaseFor(item.url) + ".snapshot.html")
+                runCatching {
+                    html.writeText(ReadingListLogic.textSnapshotDocument(item.title, item.url, text.readText(Charsets.UTF_8)), Charsets.UTF_8)
+                }.getOrNull()?.let { html }
+            }
+            else -> null
+        }
+        if (target == null) {
+            toast("The offline copy is missing. Opening the page online.")
+            doOpenUrl(item.url, newTab = true, incognito = false)
+            return
+        }
+        val fileUrl = Uri.fromFile(target).toString()
+        val newId = tabStore.openTab(item.url, activate = true, incognito = false)
+        offlineViews[newId] = item.url to fileUrl
+        offlineViewVersion++
+        val wv = webViews.getOrPut(newId) { buildWebView(newId, item.url) }
+        wv.settings.allowFileAccess = true
+        wv.settings.javaScriptEnabled = false
+        wv.loadUrl(fileUrl)
+        readingListStore.markReadByUrl(item.url)
     }
 
     fun toggleReader() {
@@ -1265,6 +1407,10 @@ fun TabbedBrowserScreen(
             if (activeTab?.incognito == true) {
                 ReconChip("PRIVATE", NeonMagenta) { }
             }
+            @Suppress("UNUSED_EXPRESSION") offlineViewVersion
+            if (activeId != null && offlineViews.containsKey(activeId)) {
+                ReconChip("Offline copy", NeonCyan) { readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true }
+            }
             Spacer(Modifier.weight(1f))
 
             // Compact neon ad-block shield chip showing blocked requests on the current page.
@@ -1345,6 +1491,10 @@ fun TabbedBrowserScreen(
                         HorizontalDivider()
                         item("History") { showHistory = true }
                         item("Bookmarks") { showBookmarks = true }
+                        item("Reading list") { readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true }
+                        val canSavePage = !ReadingListLogic.isInternalPage(currentUrl()) && activeTab?.incognito != true
+                        item("Add to reading list", enabled = canSavePage) { addCurrentToReadingList() }
+                        item("Save for offline", enabled = canSavePage) { saveCurrentForOffline() }
                         item("Passwords") { showPasswords = true }
                         item("Backup & restore") { showBackupRestore = true }
                         item("Downloads") { showDownloads = true }
@@ -1601,6 +1751,7 @@ fun TabbedBrowserScreen(
                     onOpenTool = { id -> onOpenTool?.invoke(id) },
                     onShowAllTools = { showTools = true },
                     modifier = Modifier.fillMaxSize(),
+                    onOpenReadingList = { readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true },
                 )
             }
             // Renderer-crash recovery: keep the tab, offer Reload.
@@ -1829,6 +1980,33 @@ fun TabbedBrowserScreen(
         )
     }
 
+    if (showReadingList) {
+        ReadingListSheet(
+            items = readingList,
+            saveOfflineToo = saveOfflineToo,
+            storageBytes = readingStorageBytes,
+            faviconPath = { readingListStore.faviconFile(it)?.absolutePath },
+            hasOfflineCopy = { readingListStore.archiveFile(it) != null || readingListStore.textFile(it) != null },
+            onToggleSaveOfflineToo = { readingListStore.setSaveOfflineToo(it) },
+            onOpenOnline = { item -> showReadingList = false; doOpenUrl(item.url, newTab = true, incognito = false) },
+            onOpenOffline = { item -> showReadingList = false; openOfflineCopy(item) },
+            onSetRead = { item, read -> readingListStore.setRead(item.id, read) },
+            onShare = { item -> shareText(item.url) },
+            onDelete = { item -> readingListStore.remove(item.id); readingStorageBytes = readingListStore.offlineStorageBytes() },
+            onDeleteAllOffline = {
+                readingListStore.deleteAllOfflineCopies()
+                readingStorageBytes = readingListStore.offlineStorageBytes()
+                toast("Offline copies deleted")
+            },
+            onDeleteAll = {
+                readingListStore.deleteAll()
+                readingStorageBytes = readingListStore.offlineStorageBytes()
+                toast("Reading list deleted")
+            },
+            onDismiss = { showReadingList = false },
+        )
+    }
+
     if (showBookmarks) {
         BookmarksSheet(
             bookmarks = bookmarks,
@@ -2052,6 +2230,7 @@ fun TabbedBrowserScreen(
                 bookmarkStore.add(url, "")
                 Toast.makeText(appContext, "Bookmarked", Toast.LENGTH_SHORT).show()
             },
+            onAddToReadingList = { addLinkToReadingList(url) },
             onDownload = {
                 startDownloadImpl(url, activeId?.let { webViews[it]?.settings?.userAgentString }, null, null)
             },
