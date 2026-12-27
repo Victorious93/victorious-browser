@@ -24,6 +24,9 @@ import android.net.http.SslError
 import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
+import com.victorious.browser.browser.privacy.AdblockEngine
+import com.victorious.browser.browser.privacy.AdblockHit
+import com.victorious.browser.browser.privacy.AdblockResourceClassifier
 import com.victorious.browser.browser.privacy.Gpc
 import com.victorious.browser.browser.privacy.HostUtil
 import com.victorious.browser.browser.privacy.PrivacyInjector
@@ -35,6 +38,7 @@ import com.victorious.browser.browser.privacy.TrackerCategory
 import com.victorious.browser.browser.privacy.TrackerHit
 import com.victorious.browser.browser.privacy.TrackerList
 import com.victorious.browser.inspect.BlockCategory
+import org.json.JSONObject
 import java.util.Collections
 
 /**
@@ -57,6 +61,7 @@ class VictoriousWebViewClient(
     /** Tab id for the Privacy Dashboard; null disables privacy protections (legacy single-tab screen). */
     private val tabId: String? = null,
     private val privacy: PrivacySettings? = null,
+    private val browserPrefs: BrowserPrefs? = null,
     /** JS installed at document start by [PrivacyInjector.installDocumentStart]. */
     private val privacyStartJs: String = "",
     /**
@@ -68,8 +73,9 @@ class VictoriousWebViewClient(
     private val onRenderGone: (crashed: Boolean) -> Unit = {},
 ) : WebViewClient() {
 
-    /** Host of the top-level page, read from the network thread in [shouldInterceptRequest]. */
+    /** Host and URL of the top-level page, read from the network thread in [shouldInterceptRequest]. */
     @Volatile private var pageHost: String? = null
+    @Volatile private var pageUrl: String? = null
     /** Host we just force-upgraded to https; on failure we fall back to http once. */
     @Volatile private var upgradedHost: String? = null
 
@@ -78,7 +84,28 @@ class VictoriousWebViewClient(
         request: WebResourceRequest,
     ): WebResourceResponse? {
         val host = request.url?.host ?: return null
+        val reqUrl = request.url?.toString() ?: return null
         val p = privacy
+        if (!request.isForMainFrame) {
+            val bp = browserPrefs ?: BrowserPrefs.get(view.context.applicationContext)
+            if (bp.adBlocking.value) {
+                val combinedAllow = if (p != null) bp.adblockAllowlist.value + p.allowlist.value else bp.adblockAllowlist.value
+                val resType = AdblockResourceClassifier.classify(reqUrl, request.requestHeaders.orEmpty())
+                val match = AdblockEngine.matcher.shouldBlock(
+                    requestUrl = reqUrl,
+                    pageUrl = pageUrl,
+                    isMainFrame = false,
+                    resourceType = resType,
+                    allowlistedHosts = combinedAllow,
+                )
+                if (match.blocked) {
+                    if (tabId != null) {
+                        PrivacyStats.adBlocked(tabId, AdblockHit(reqUrl, host.lowercase(), match.matchedPattern.orEmpty()))
+                    }
+                    return blockedResponse(request, host, BlockCategory.ADWARE_MALWARE)
+                }
+            }
+        }
         if (p != null && tabId != null && !request.isForMainFrame) {
             // Third-party tracker: always counted for the dashboard; blocked only when the
             // protection is ON and the page isn't on the per-site exception list.
@@ -164,6 +191,7 @@ class VictoriousWebViewClient(
         val host = url?.toUri()?.host
         val appCtx = view.context.applicationContext
         pageHost = host?.lowercase()
+        pageUrl = url
         if (tabId != null && privacy != null && !url.isNullOrBlank()) {
             PrivacyStats.newPage(tabId, url)
             PrivacyInjector.injectOnPageStarted(view, privacy, privacyStartJs)
@@ -185,6 +213,22 @@ class VictoriousWebViewClient(
         ExtensionEngine.inject(view, url, RunAt.DOCUMENT_END)
         ExtensionEngine.inject(view, url, RunAt.DOCUMENT_IDLE)
         val p = privacy
+        if (!url.isNullOrBlank() && url.startsWith("http")) {
+            val bp = browserPrefs ?: BrowserPrefs.get(view.context.applicationContext)
+            if (bp.adBlocking.value) {
+                val combinedAllow = if (p != null) bp.adblockAllowlist.value + p.allowlist.value else bp.adblockAllowlist.value
+                val css = AdblockEngine.matcher.cosmeticCssFor(url, combinedAllow)
+                if (!css.isNullOrBlank()) {
+                    val quotedCss = JSONObject.quote(css)
+                    view.evaluateJavascript(
+                        "(function(){var id='vb-adblock-cosmetic';var s=document.getElementById(id);" +
+                            "if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}" +
+                            "s.textContent=" + quotedCss + ";})();",
+                        null,
+                    )
+                }
+            }
+        }
         if (p != null && tabId != null && p.cookiePopups.value && !url.isNullOrBlank() && url.startsWith("http")) {
             PrivacyInjector.runCookiePopups(view, view.context) { PrivacyStats.cookiePopup(tabId) }
         }
