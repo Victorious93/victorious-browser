@@ -3,6 +3,7 @@ package com.victorious.browser.browser
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.victorious.browser.browser.privacy.HostUtil
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Address-bar search engines. [queryPrefix] gets the URL-encoded query appended. */
@@ -70,6 +71,14 @@ class BrowserPrefs private constructor(context: Context) {
     private val _dohCustomUrl = MutableStateFlow(prefs.getString(KEY_DOH_CUSTOM_URL, "").orEmpty())
     /** Custom https:// DoH endpoint URL when [dohProvider] is [DohProvider.CUSTOM]. */
     val dohCustomUrl: StateFlow<String> = _dohCustomUrl.asStateFlow()
+
+    private val _adBlocking = MutableStateFlow(prefs.getBoolean(KEY_AD_BLOCKING, false))
+    /** Opt-in ad & tracker filter-list blocking (default false; no lists download until enabled). */
+    val adBlocking: StateFlow<Boolean> = _adBlocking.asStateFlow()
+
+    private val _adblockAllowlist = MutableStateFlow(prefs.getStringSet(KEY_ADBLOCK_ALLOWLIST, emptySet()).orEmpty().toSet())
+    /** Per-site allowlist where ad blocking is turned off (suffix-matched hosts). */
+    val adblockAllowlist: StateFlow<Set<String>> = _adblockAllowlist.asStateFlow()
 
     fun setSearchEngine(engine: SearchEngine) {
         _engine.value = engine
@@ -141,6 +150,23 @@ class BrowserPrefs private constructor(context: Context) {
         prefs.edit().putString(KEY_DOH_CUSTOM_URL, validated).apply()
     }
 
+    /** Persist opt-in ad & tracker filter-list blocking (default false = off). */
+    fun setAdBlocking(on: Boolean) {
+        _adBlocking.value = on
+        prefs.edit().putBoolean(KEY_AD_BLOCKING, on).apply()
+    }
+
+    /** Turn ad blocking off ([allowed] = true) or back on ([allowed] = false) for [host]. */
+    fun setAdblockAllowed(host: String, allowed: Boolean) {
+        val h = HostUtil.normalizeHost(host) ?: return
+        val next = if (allowed) _adblockAllowlist.value + h else _adblockAllowlist.value - h
+        _adblockAllowlist.value = next
+        prefs.edit().putStringSet(KEY_ADBLOCK_ALLOWLIST, next).apply()
+    }
+
+    fun isAdblockAllowed(host: String?): Boolean =
+        host != null && _adblockAllowlist.value.any { HostUtil.matchesSuffix(host.lowercase(), it) }
+
     companion object {
         internal const val PREFS_NAME = "browser_prefs"
         private const val KEY_ENGINE = "search_engine"
@@ -154,6 +180,8 @@ class BrowserPrefs private constructor(context: Context) {
         private const val KEY_CUSTOM_TRANSLATE_URL = "custom_translate_url"
         private const val KEY_DOH_PROVIDER = "doh_provider"
         private const val KEY_DOH_CUSTOM_URL = "doh_custom_url"
+        private const val KEY_AD_BLOCKING = "ad_blocking"
+        private const val KEY_ADBLOCK_ALLOWLIST = "adblock_allowlist"
         @Volatile private var instance: BrowserPrefs? = null
         fun get(context: Context): BrowserPrefs =
             instance ?: synchronized(this) { instance ?: BrowserPrefs(context).also { instance = it } }

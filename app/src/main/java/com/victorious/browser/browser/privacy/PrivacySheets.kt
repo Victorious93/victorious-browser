@@ -128,6 +128,7 @@ fun PrivacyDashboardSheet(
     sessionBlocked: Int,
     settings: PrivacySettings,
     onOpenSettings: () -> Unit,
+    onOpenAdblock: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val blocking by settings.blockTrackers.collectAsState()
@@ -162,6 +163,9 @@ fun PrivacyDashboardSheet(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (s.adBlockedCount > 0) {
+                Text("Ad filter lists blocked ${s.adBlockedCount} request(s) on this page.", style = MaterialTheme.typography.bodyMedium, color = NeonCyan)
+            }
             Spacer(Modifier.height(8.dp))
             Text("HTTPS upgrades: ${s.httpsUpgrades}   Tracking params stripped: ${s.paramsStripped}", style = MaterialTheme.typography.bodySmall)
             Text("Cookie pop-ups handled: ${s.cookiePopupsHandled}   Blocked this session: $sessionBlocked", style = MaterialTheme.typography.bodySmall)
@@ -181,6 +185,8 @@ fun PrivacyDashboardSheet(
                     if (on) settings.addFireproof(host) else settings.removeFireproof(HostUtil.normalizeHost(host) ?: host)
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            NeonButton("Ad & tracker filter lists…", onClick = onOpenAdblock)
             Spacer(Modifier.height(8.dp))
             NeonButton("Privacy protections settings", onClick = onOpenSettings)
             Spacer(Modifier.height(24.dp))
@@ -233,7 +239,7 @@ fun FireSheet(host: String?, fireproofCount: Int, onFire: (FireOptions) -> Unit,
 /** All toggles + Fireproof manager. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrivacySettingsSheet(settings: PrivacySettings, onDismiss: () -> Unit) {
+fun PrivacySettingsSheet(settings: PrivacySettings, onOpenAdblock: () -> Unit = {}, onDismiss: () -> Unit) {
     val block by settings.blockTrackers.collectAsState()
     val https by settings.forceHttps.collectAsState()
     val gpc by settings.gpc.collectAsState()
@@ -250,6 +256,9 @@ fun PrivacySettingsSheet(settings: PrivacySettings, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
             Title("Privacy protections")
+            TextButton(onClick = onOpenAdblock) {
+                Text("Ad & tracker blocking (EasyList / EasyPrivacy)…", color = NeonCyan)
+            }
             Text(
                 "All off by default — for recon, trackers, raw URLs and referrers are often the signal.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
