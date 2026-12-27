@@ -1,6 +1,6 @@
 # Roadmap — Victorious Browser
 
-Victorious Framework · 2026-12-12. Ordered by risk first. One PR per item. Draft PRs only; no release without the owner's word.
+Victorious Framework · 2026-12-12, status refreshed 2026-12-27 from main at fce3503. Ordered by risk first. One PR per item. No signed release without the owner's word.
 
 | # | Item | Why | Done when |
 |---|---|---|---|
@@ -10,9 +10,26 @@ Victorious Framework · 2026-12-12. Ordered by risk first. One PR per item. Draf
 | B4 ✅ done | Resync the living guide | §§1–8 predate most features. | Guide matches ARCHITECTURE.md, or is cut down to a history note pointing at it. |
 | B5 ✅ done | Confirm the fleet export contract | `HttpFleetSink` sends to an unconfirmed endpoint shape. | Path, headers and body match a receiver in HackerAI-Commander or Pentest-Swarm-AI, with a test. Done: Pentest-Swarm-AI `POST /api/v1/fleet/exports` verified from its source at `b4e7fd5` (Bearer token, schema v1 body, `201` with `id`, `source`, `schemaVersion`, `receivedAt`, `counts`). The export screen hint now shows `/api/v1/fleet/exports`, and `HttpFleetSinkTest` covers the `201` and `401` replies on loopback. HackerAI-Commander (`4e0059b`) still has no HTTP receiver for this export. Not tested against a live Pentest-Swarm-AI server or on a phone. |
 | B6 ✅ done | Robolectric for Context classes | `BridgeDispatcher`, `CallerVerifier`, `LocalProxyService` have no tests. | Bridge auth and `proxy.status` covered by Robolectric tests. |
-| B7 | Device pass | Most features are unverified on a device. | `docs/DEVICE_TEST_CHECKLIST.md` run on a real phone and results recorded. |
+| B7 | Device pass | Most features are unverified on a device. | `docs/DEVICE_TEST_CHECKLIST.md` run on a real phone and results recorded. A debug test build for this pass is published as a GitHub pre-release (see README "Install / download"). Not run on a phone yet. |
 | B8 | First release | README says no release yet. | Signed release from CI, only when the owner asks. |
 
 Later (from guide §7): per-panel overrides, WireGuard split tunneling and stats, Headscale ACLs and routes, VictorLinux PC integration (`docs/design/victorlinux-integration.md`).
 
 Done from the Later list: bridge ops for blocker and sandboxes (`browser.blocker.status`, `browser.blocker.set`, `browser.sandbox.list`, `browser.sandbox.open`, owner-confirmed `browser.sandbox.delete`). Not device-tested.
+
+## Everyday browser rounds (all merged)
+
+These rounds were built after the B-list and are all on main. None has been tested on a phone yet.
+
+| Round | Item | PR |
+|---|---|---|
+| ✅ done | Sites just work: file uploads, fullscreen video and Picture-in-Picture, links to other apps, pop-ups, camera/mic/location prompts, site settings, crash recovery | #46, #48 |
+| ✅ done | Everyday comfort: pull-to-refresh, bottom address bar, tab groups, lock private tabs | #66 |
+| ✅ done | Encrypted password vault with save/fill prompts; bookmark HTML import and export | #67 |
+| ✅ done | Opt-in live search suggestions, voice search, built-in QR scanner | #68 |
+| ✅ done | Built-in PDF viewer, privacy-guarded page translation, DNS-over-HTTPS | #69 |
+| ✅ done | Opt-in ad & tracker blocking from filter lists downloaded on the phone at runtime | #76 |
+
+In progress (being built separately, not on main yet): userscripts improvements, offline reading with a reading list, and backup and restore.
+
+Still open: B7 (phone test pass) and B8 (first signed release, only when the owner asks).

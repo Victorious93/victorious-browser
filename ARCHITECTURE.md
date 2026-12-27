@@ -1,10 +1,10 @@
 # Architecture — Victorious Browser
 
-Victorious Framework · written 2026-12-12 from the code at 2be6a5a; §§1, 2, 4 and 5 resynced 2026-12-22 with the code at f232721 (ROADMAP B4). Labels: [Certain] read in the code, [Likely] strong inference, [Guessing] assumption.
+Victorious Framework · written 2026-12-12 from the code at 2be6a5a; §§1, 2, 4 and 5 resynced 2026-12-22 with the code at f232721 (ROADMAP B4); status counts and §2 refreshed 2026-12-27 from main at fce3503. Labels: [Certain] read in the code, [Likely] strong inference, [Guessing] assumption.
 
 ## 1. Shape
 
-[Certain] One Gradle module, `:app`, package `com.victorious.browser`. A single-activity Compose app (`MainActivity`, `VictoriousApp`) hosting the system WebView, with about 30 feature packages and 134 unit-test files under `app/src/test`. Robolectric covers the Context classes (`BridgeDispatcher`, `CallerVerifier`, `FleetBridgeService`, `LocalProxyService`, page control). No instrumented tests.
+[Certain] One Gradle module, `:app`, package `com.victorious.browser`. A single-activity Compose app (`MainActivity`, `VictoriousApp`) hosting the system WebView, with 29 feature packages and 150 unit-test files under `app/src/test`. Robolectric covers the Context classes (`BridgeDispatcher`, `CallerVerifier`, `FleetBridgeService`, `LocalProxyService`, page control). No instrumented tests.
 
 ```
 MainActivity (Compose)
@@ -21,8 +21,9 @@ FleetBridgeService (bridge/)  ← droidcommand-AI controller, Messenger IPC, EXT
 
 | Package | Role |
 |---|---|
-| `browser/` | Shell: tabs, chrome, settings, night mode, downloads, file chooser, PiP, link-scheme handling |
+| `browser/` | Shell: tabs, tab groups, chrome, settings, night mode, downloads, file chooser, PiP, link-scheme handling; plus passwords (`PasswordVault`), PDF viewer, page translation, DNS-over-HTTPS, voice search, QR scanner, search suggestions, bookmark HTML import/export |
 | `inspect/` | Local intercepting proxy (`LocalProxyService`, `LocalMitmManager`, `LocalCertificateAuthority`), `CaptureStore`, intercept gate, modify-and-replay, curl/HAR export, `ContentBlocker` |
+| `browser/privacy/` | Privacy protections, Fire, tracker blocking, and opt-in ad & tracker filter-list blocking (`AdblockFilterParser`, `AdblockMatcher`, `AdblockListManager`); lists are downloaded at runtime, never bundled |
 | `certmgr/` | Inspection CA: regenerate, revert, export, install helper |
 | `netid/` | Upstream chained proxy, user-agent fingerprint, geo spoof, MAC status |
 | `bridge/` | `FleetBridgeService`, `BridgeDispatcher`, `CallerVerifier`, `ControllerAllowlist` |
@@ -67,4 +68,5 @@ FleetBridgeService (bridge/)  ← droidcommand-AI controller, Messenger IPC, EXT
 3. **[Certain] No on-device or instrumented verification** for most features (ROADMAP B7, `docs/DEVICE_TEST_CHECKLIST.md`).
 4. ~~The living guide is stale.~~ Resolved by B4: `docs/VICTORIOUS_FRAMEWORK_GUIDE.md` is now a history note that points here and to ROADMAP.md.
 5. **[Certain]** Fleet export contract (ROADMAP B5, done). Pentest-Swarm-AI receives this export at `POST /api/v1/fleet/exports`, verified from its source at `b4e7fd5`: it accepts `Authorization: Bearer <token>` (or `X-API-Key`) and the schema v1 JSON body (`source`, `schemaVersion: 1`, `exportedAt` as Unix epoch milliseconds, `targets`, `endpoints` with a string `params` map, optional `headers` and nullable `statusCode`, `findings`, `counts`), and answers `201 Created` with `{ id, source, schemaVersion, receivedAt, counts }`. A missing or wrong key gets `401` with `{ "error": { "code": "UNAUTHORIZED", ... } }`. `HttpFleetSinkTest` checks this against a loopback stand-in. HackerAI-Commander (`4e0059b`) still has no HTTP receiver for this export. Not tested against a live Pentest-Swarm-AI server. The sink never follows redirects (so the bearer token and payload are not replayed elsewhere) and reads at most 4 KB of any response.
-6. **[Certain]** `ContentBlocker` uses a sample list unless the optional tracker-list update (PR #52) is turned on.
+6. **[Certain]** `ContentBlocker` uses a sample list unless the optional tracker-list update (PR #52) is turned on. Separately, opt-in filter-list ad blocking (PR #76) downloads EasyList and EasyPrivacy at runtime.
+7. **[Certain]** No signed release exists yet (ROADMAP B8). A debug test build is published as a GitHub pre-release for the phone test pass.
