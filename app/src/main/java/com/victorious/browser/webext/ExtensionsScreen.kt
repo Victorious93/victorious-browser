@@ -26,6 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +63,10 @@ fun ExtensionsScreen(
     var importing by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Extension?>(null) }
     var deleting by remember { mutableStateOf<Extension?>(null) }
+    var editing by remember { mutableStateOf<Extension?>(null) }
+    var fromUrl by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -75,7 +82,7 @@ fun ExtensionsScreen(
                 }
                 when (val r = store.install(String(bytes, Charsets.UTF_8))) {
                     is ExtensionRegistry.InstallResult.Installed ->
-                        status = "Installed ${r.extension.name}" +
+                        status = "Added ${r.extension.name} (off until you turn it on)" +
                             if (r.warnings.isEmpty()) "" else " (${r.warnings.size} warning(s))"
                     is ExtensionRegistry.InstallResult.Rejected -> status = "Rejected: ${r.reason}"
                 }
@@ -84,8 +91,8 @@ fun ExtensionsScreen(
     }
 
     ToolScaffold(
-        title = "Extensions",
-        subtitle = "Userscript engine — not Chrome/Firefox add-ons",
+        title = "Userscripts",
+        subtitle = "Your own page tweaks — not Chrome/Firefox add-ons",
         onBack = onBack,
         modifier = modifier,
     ) {
@@ -97,8 +104,16 @@ fun ExtensionsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
+            Text(
+                "Scripts can read and change the pages they run on, including anything shown there. " +
+                    "Only add scripts you trust. New scripts stay off until you turn them on.",
+                style = MaterialTheme.typography.labelSmall,
+                color = NeonMagenta,
+            )
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NeonButton(text = "Paste / Import", onClick = { importing = true })
+                NeonButton(text = "Paste code", onClick = { importing = true })
+                NeonOutlineButton(text = "From link", onClick = { fromUrl = true })
                 NeonOutlineButton(
                     text = "Load .user.js",
                     onClick = { filePicker.launch(arrayOf("*/*", "text/*", "application/javascript")) },
@@ -115,6 +130,7 @@ fun ExtensionsScreen(
                         ext = ext,
                         onToggle = { store.setEnabled(ext.id, it) },
                         onOpen = { detail = ext },
+                        onEdit = { editing = ext },
                         onDelete = { deleting = ext },
                     )
                 }
@@ -128,7 +144,7 @@ fun ExtensionsScreen(
             onImport = { src ->
                 when (val r = store.install(src)) {
                     is ExtensionRegistry.InstallResult.Installed -> {
-                        status = "Installed ${r.extension.name}"
+                        status = "Added ${r.extension.name} (off until you turn it on)"
                         importing = false
                     }
                     is ExtensionRegistry.InstallResult.Rejected -> status = "Rejected: ${r.reason}"
@@ -136,8 +152,51 @@ fun ExtensionsScreen(
             },
         )
     }
-    detail?.let { ext ->
-        DetailDialog(ext = ext, onDismiss = { detail = null })
+    detail?.let { shown ->
+        val ext = extensions.firstOrNull { it.id == shown.id } ?: shown
+        DetailDialog(
+            ext = ext,
+            onDismiss = { detail = null },
+            onAllowPrivate = { store.setAllowInPrivate(ext.id, it) },
+        )
+    }
+    if (fromUrl) {
+        UrlImportDialog(
+            onDismiss = { fromUrl = false },
+            onDownload = { link ->
+                fromUrl = false
+                status = "Downloading…"
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) { UserscriptDownloader.download(link) }
+                    status = res.fold(
+                        onSuccess = { src ->
+                            when (val r = store.install(src)) {
+                                is ExtensionRegistry.InstallResult.Installed ->
+                                    "Added ${r.extension.name} (off until you turn it on)" +
+                                        if (r.warnings.isEmpty()) "" else " (${r.warnings.size} warning(s))"
+                                is ExtensionRegistry.InstallResult.Rejected -> "Rejected: ${r.reason}"
+                            }
+                        },
+                        onFailure = { "Download failed: ${it.message ?: "unknown error"}" },
+                    )
+                }
+            },
+        )
+    }
+    editing?.let { current ->
+        EditDialog(
+            ext = current,
+            onDismiss = { editing = null },
+            onSave = { src ->
+                when (val r = store.updateSource(current.id, src)) {
+                    is ExtensionRegistry.InstallResult.Installed -> {
+                        status = "Saved ${r.extension.name}"
+                        editing = null
+                    }
+                    is ExtensionRegistry.InstallResult.Rejected -> status = "Not saved: ${r.reason}"
+                }
+            },
+        )
     }
     deleting?.let { target ->
         AlertDialog(
@@ -162,6 +221,7 @@ private fun ExtensionRow(
     ext: Extension,
     onToggle: (Boolean) -> Unit,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Card(
@@ -179,6 +239,8 @@ private fun ExtensionRow(
                     buildString {
                         if (ext.version.isNotBlank()) append("v${ext.version} · ")
                         if (ext.bundled) append("bundled · ")
+                        if (!ext.enabled) append("off · ")
+                        if (ext.allowInPrivate) append("private tabs ok · ")
                         append(ext.runAt.token)
                         if (ext.matches.isNotEmpty()) append(" · ${ext.matches.size} match")
                         if (ext.includes.isNotEmpty()) append(" · ${ext.includes.size} include")
@@ -193,6 +255,7 @@ private fun ExtensionRow(
                 }
             }
             Switch(checked = ext.enabled, onCheckedChange = onToggle)
+            TextButton(onClick = onEdit) { Text("Edit", color = NeonCyan) }
             TextButton(onClick = onDelete) { Text("Del", color = NeonMagenta) }
         }
     }
@@ -241,7 +304,7 @@ private fun ImportDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
 }
 
 @Composable
-private fun DetailDialog(ext: Extension, onDismiss: () -> Unit) {
+private fun DetailDialog(ext: Extension, onDismiss: () -> Unit, onAllowPrivate: (Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(ext.name) },
@@ -255,6 +318,16 @@ private fun DetailDialog(ext: Extension, onDismiss: () -> Unit) {
                 MetaLine("@exclude", ext.excludes.joinToString("\n").ifBlank { "—" })
                 MetaLine("@grant", ext.grants.joinToString(", ").ifBlank { "—" })
                 MetaLine("Description", ext.description.ifBlank { "—" })
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Allow in private tabs", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = ext.allowInPrivate, onCheckedChange = onAllowPrivate)
+                }
+                Text(
+                    "Off by default. When off, this script never runs in private tabs.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(6.dp))
                 Text("Source (first 2 KB)", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                 Text(
@@ -271,4 +344,70 @@ private fun DetailDialog(ext: Extension, onDismiss: () -> Unit) {
 private fun MetaLine(label: String, value: String) {
     Text(label, style = MaterialTheme.typography.labelSmall, color = NeonCyan)
     Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
+}
+
+@Composable
+private fun UrlImportDialog(onDismiss: () -> Unit, onDownload: (String) -> Unit) {
+    var link by remember { mutableStateOf("") }
+    val valid = UserscriptDownloader.validateUrl(link) != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add userscript from a link") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Paste an https:// link to a .user.js file (up to 1 MB). " +
+                        "Scripts can read and change the pages they run on. Only add scripts you trust. " +
+                        "The script is saved turned off.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NeonMagenta,
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = { link = it },
+                    label = { Text("https://…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (link.isNotBlank() && !valid) {
+                    Text("Only https:// links are allowed.", style = MaterialTheme.typography.labelSmall, color = NeonMagenta)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDownload(link.trim()) }, enabled = valid) { Text("Download") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun EditDialog(ext: Extension, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember(ext.id) { mutableStateOf(ext.source) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit ${ext.name}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Keep the ==UserScript== block. On/off and private-tab choices stay as they are.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Source") },
+                    modifier = Modifier.fillMaxWidth().height(260.dp),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text("Save", color = NeonCyan) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

@@ -56,7 +56,8 @@ See `ROADMAP.md` in this repo for the full roadmap. Re-check the default branch 
 
 Status as of 2026-12-27 (main at fce3503):
 - Done: ROADMAP B1–B6, and every everyday-browser round through PR #76 (sites just work, comfort features, passwords and bookmark import/export, search suggestions / voice / QR, PDF / translate / DNS-over-HTTPS, ad & tracker filter-list blocking).
-- In progress, built separately: userscripts improvements, offline reading with a reading list, and backup and restore.
+- Done: userscripts manager (⋮ → Userscripts).
+- In progress, built separately: offline reading with a reading list, and backup and restore.
 - Open: ROADMAP B7, the phone test pass using `docs/DEVICE_TEST_CHECKLIST.md` and the debug test build published as a GitHub pre-release. ROADMAP B8, the first signed release, waits for the owner to ask.
 - No signed release exists. Nothing has been tested on a phone yet.
 
@@ -65,6 +66,8 @@ Keep this section current: check off or remove items when they ship, and add new
 ## Changelog
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
+
+- 2026-12-27 — Victorious: added the Userscripts manager (⋮ → Userscripts) on top of the existing userscript engine: paste, https-only link import (1 MB cap, no non-https redirects) or file import, edit, on/off, delete; new scripts start off; per-script "Allow in private tabs" (off by default); no injection on file:// or internal app pages; per-site menu entry "Userscripts on this site: N running"; document-start injection through androidx.webkit where supported; JSON export for a future backup feature.
 
 - 2026-12-27 — Victorious: published a debug test build as a GitHub pre-release for the phone test pass, rewrote `docs/DEVICE_TEST_CHECKLIST.md` as a plain phone checklist, and synced ROADMAP.md, ARCHITECTURE.md, this file and the README feature list with what is built through PR #76.
 

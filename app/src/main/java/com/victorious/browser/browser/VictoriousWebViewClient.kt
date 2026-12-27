@@ -71,6 +71,8 @@ class VictoriousWebViewClient(
     private val onExternalUri: (url: String) -> Boolean = { false },
     /** The renderer for this tab died; destroy the WebView and show a crash state. */
     private val onRenderGone: (crashed: Boolean) -> Unit = {},
+    /** True when this WebView belongs to a private tab; userscripts skip private tabs unless allowed per script. */
+    private val isPrivateTab: () -> Boolean = { false },
 ) : WebViewClient() {
 
     /** Host and URL of the top-level page, read from the network thread in [shouldInterceptRequest]. */
@@ -201,7 +203,7 @@ class VictoriousWebViewClient(
         UserScriptInjector.injectFallbackOnPageStarted(view, host, store.scripts.value)
         SpoofInjector.injectFallbackOnPageStarted(view, NetIdSettings.get(appCtx))
         // Userscript-style extensions: document-start best-effort (see ExtensionEngine).
-        ExtensionEngine.inject(view, url, RunAt.DOCUMENT_START)
+        ExtensionEngine.inject(view, url, RunAt.DOCUMENT_START, isPrivateTab())
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
@@ -210,8 +212,8 @@ class VictoriousWebViewClient(
         if (!url.isNullOrBlank()) onUrlChanged(url)
         // Passive anti-phish scoring (no-op when detection is disabled).
         AntiPhishController.get(view.context).onPageFinished(view, url)
-        ExtensionEngine.inject(view, url, RunAt.DOCUMENT_END)
-        ExtensionEngine.inject(view, url, RunAt.DOCUMENT_IDLE)
+        ExtensionEngine.inject(view, url, RunAt.DOCUMENT_END, isPrivateTab())
+        ExtensionEngine.inject(view, url, RunAt.DOCUMENT_IDLE, isPrivateTab())
         val p = privacy
         if (!url.isNullOrBlank() && url.startsWith("http")) {
             val bp = browserPrefs ?: BrowserPrefs.get(view.context.applicationContext)

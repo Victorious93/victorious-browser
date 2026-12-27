@@ -198,7 +198,7 @@ fun FleetPanelScreen(
             listOf(
                 Tool("Browser", "Tabbed browser shell", Icons.Filled.Home, cyan, onOpenBrowser),
                 Tool("Sandboxes", "Isolated browsing sandboxes", Icons.Filled.Build, cyan, onOpenSandboxes),
-                Tool("Extensions", "Userscript engine & manager", Icons.Filled.Star, cyan, onOpenExtensions),
+                Tool("Userscripts", "Add and manage your own page tweaks", Icons.Filled.Star, cyan, onOpenExtensions),
             ),
         ),
         ToolGroup(
