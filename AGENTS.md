@@ -54,11 +54,19 @@ Concrete work an agent can pick up. Re-check the default branch, open pull reque
 
 See `ROADMAP.md` in this repo for the full roadmap. Re-check the default branch and open pull requests before picking up an item.
 
+Status as of 2026-12-27 (main at fce3503):
+- Done: ROADMAP B1–B6, and every everyday-browser round through PR #76 (sites just work, comfort features, passwords and bookmark import/export, search suggestions / voice / QR, PDF / translate / DNS-over-HTTPS, ad & tracker filter-list blocking).
+- In progress, built separately: userscripts improvements, offline reading with a reading list, and backup and restore.
+- Open: ROADMAP B7, the phone test pass using `docs/DEVICE_TEST_CHECKLIST.md` and the debug test build published as a GitHub pre-release. ROADMAP B8, the first signed release, waits for the owner to ask.
+- No signed release exists. Nothing has been tested on a phone yet.
+
 Keep this section current: check off or remove items when they ship, and add new ones as they come up.
 
 ## Changelog
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
+
+- 2026-12-27 — Victorious: published a debug test build as a GitHub pre-release for the phone test pass, rewrote `docs/DEVICE_TEST_CHECKLIST.md` as a plain phone checklist, and synced ROADMAP.md, ARCHITECTURE.md, this file and the README feature list with what is built through PR #76.
 
 - 2026-12-27 — Victorious: added opt-in runtime-downloaded ad & tracker filter-list blocking (pure-Kotlin Adblock Plus parser/indexed matcher, EasyList/EasyPrivacy presets + custom https:// lists, element hiding, per-site allowlist, neon address-bar shield chip, and fleet/local/mesh bypasses); lists are never bundled in the repo or APK.
 
@@ -112,7 +120,7 @@ Shared fleet standard: [victorious-fleet CLAUDE.md](https://github.com/Victoriou
 
 ### AGENTS.md — Victorious Browser
 
-Victorious Framework fleet app. Read this first, then [ARCHITECTURE.md](ARCHITECTURE.md) and [ROADMAP.md](ROADMAP.md). Next build item: ROADMAP B1.
+Victorious Framework fleet app. Read this first, then [ARCHITECTURE.md](ARCHITECTURE.md) and [ROADMAP.md](ROADMAP.md). B1–B6 are done. Next open item: ROADMAP B7, the phone test pass (see "Roadmap / Status").
 
 #### What it is
 
@@ -122,16 +130,16 @@ A recon and inspection browser for Android (`com.victorious.browser`, minSdk 26,
 
 ```bash
 ./gradlew assembleDebug          # debug APK: app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # plain JUnit, no Robolectric
+./gradlew testDebugUnitTest      # JUnit plus Robolectric for Context classes
 ```
 
 - JDK 17. Dependencies come from `gradle/libs.versions.toml`.
-- CI (`.github/workflows/android.yml`) only runs `assembleDebug`. It does not run the unit tests, so a green check says nothing about them. Run them yourself before you push.
+- CI (`.github/workflows/android.yml`) runs `assembleDebug` and `testDebugUnitTest`. `.github/workflows/security-scan.yml` is a report-only secret and dependency scan.
 - Debug builds use the committed debug keystore so fleet installs update in place. Release keys live only in CI secrets. Never commit one.
 
 #### Where things live
 
-- `app/src/main/java/com/victorious/browser/` has one package per feature. `browser/` (43 files) is the shell; `inspect/` is the proxy and capture store; `bridge/` is the fleet IPC. See ARCHITECTURE.md for the full map.
+- `app/src/main/java/com/victorious/browser/` has one package per feature. `browser/` (48 files) is the shell; `inspect/` is the proxy and capture store; `bridge/` is the fleet IPC. See ARCHITECTURE.md for the full map.
 - `app/src/main/assets/` holds Readability.js, the Public Suffix List, fuzz wordlists, OSINT data, bundled userscripts and the in-app manual.
 - `docs/MANUAL.md` is the user manual. A copy ships at `app/src/main/assets/manual/MANUAL.md` for the Help screen: change both together.
 - `docs/VICTORIOUS_FRAMEWORK_GUIDE.md` is a frozen history note (as of 2026-10-24). Current state lives in ARCHITECTURE.md and ROADMAP.md: update those when the code changes.
