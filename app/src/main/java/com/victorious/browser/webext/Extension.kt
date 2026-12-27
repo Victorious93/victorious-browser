@@ -19,6 +19,8 @@ data class Extension(
     val namespace: String = "",
     val bundled: Boolean = false,
     val createdAt: Long,
+    /** Only run in private (incognito) tabs when the user turns this on for this script. */
+    val allowInPrivate: Boolean = false,
 ) {
     fun appliesTo(url: String?): Boolean = enabled && UrlMatcher.shouldRun(matches, includes, excludes, url)
 
@@ -48,7 +50,7 @@ object ExtensionCodec {
         .put("source", e.source).put("matches", arr(e.matches)).put("includes", arr(e.includes))
         .put("excludes", arr(e.excludes)).put("grants", arr(e.grants)).put("runAt", e.runAt.token)
         .put("description", e.description).put("namespace", e.namespace).put("bundled", e.bundled)
-        .put("createdAt", e.createdAt)
+        .put("createdAt", e.createdAt).put("allowInPrivate", e.allowInPrivate)
 
     fun fromJson(o: JSONObject): Extension = Extension(
         id = o.getString("id"), name = o.getString("name"), version = o.optString("version"),
@@ -57,6 +59,7 @@ object ExtensionCodec {
         grants = list(o, "grants"), runAt = RunAt.parse(o.optString("runAt")),
         description = o.optString("description"), namespace = o.optString("namespace"),
         bundled = o.optBoolean("bundled", false), createdAt = o.optLong("createdAt", 0L),
+        allowInPrivate = o.optBoolean("allowInPrivate", false),
     )
 
     fun encode(list: List<Extension>, values: Map<String, Map<String, String>>): String {

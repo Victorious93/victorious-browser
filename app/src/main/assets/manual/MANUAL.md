@@ -633,6 +633,35 @@ the active tab's host without uninstalling them.
 The older **Scripts** button (host-pattern-only, no metadata block) remains for
 simple one-off snippets; prefer **Extensions** for real userscripts.
 
+### Userscripts manager (⋮ → Userscripts)
+
+The userscript engine above is managed from **⋮ → Userscripts** (also Fleet tools →
+Userscripts).
+
+- **Add**: **Paste code**, **From link** (an `https://` link to a `.user.js`, up to
+  1 MB; only https links, and redirects to non-https links are refused), or
+  **Load .user.js** from a file. The `==UserScript==` header is read for
+  `@name`, `@namespace`, `@version`, `@description`, `@match`, `@include`,
+  `@exclude` and `@run-at`.
+- **Edit**, turn on/off, and delete each script from its row. Tap a row for details.
+- **New scripts start turned off.** Turn a script on yourself after you have read it.
+- **Warning**: scripts can read and change the pages they run on. Only add scripts
+  you trust.
+- **Private tabs**: scripts never run in private tabs unless you turn on
+  **Allow in private tabs** for that script.
+- Scripts never run on `file://` pages, the new-tab page, or other app pages.
+- **⋮ → Userscripts on this site: N running** shows how many scripts run on the
+  current site. Tap it to turn userscripts off for that site, and tap again to
+  turn them back on.
+- On WebViews that support it, `document-start` scripts run before the page's own
+  scripts. On older WebViews they run shortly after the page starts loading.
+- The small built-in script helpers are `GM_addStyle`, `GM_getValue`,
+  `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_log` and `GM_info`.
+  There is no `GM_xmlhttpRequest` network access, and scripts get no access to
+  proxy history, saved passwords, or fleet commands.
+- Scripts are stored only on this phone, in a simple JSON file that a future
+  backup feature can include.
+
 
 ## Link preview, embeds & embed recon
 

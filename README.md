@@ -29,7 +29,7 @@ Works on its own; fleet integration (droidcommand-AI) is optional
 - Opt-in privacy protections, including Fire, Fireproof, Privacy Dashboard, and runtime-downloaded Ad & tracker filter-list blocking (EasyList, EasyPrivacy, and custom `https://` lists; off by default, never bundled in the APK).
 - Mesh reachability: resolve and probe mesh-flagged fleet panels before opening them.
 - Optional fleet control bridge (`EXTERNAL_NODE` in the droidcommand-AI protocol). External control is off by default; the browser's core features work without it.
-- Also in the Fleet tools menu: recon workbench, scanner, fuzz/templates, Net ID / spoof, defensive anti-phish, userscript extensions (not Chrome / `.crx` extensions), inspection-CA helper, evidence logger, fleet export, and a Metasploit RPC console.
+- Also in the Fleet tools menu: recon workbench, scanner, fuzz/templates, Net ID / spoof, defensive anti-phish, userscripts (⋮ → Userscripts: paste, import from an `https://` link, edit, turn on/off, delete; new scripts start off and stay out of private tabs unless allowed; not Chrome / `.crx` extensions), inspection-CA helper, evidence logger, fleet export, and a Metasploit RPC console.
 
 Package id: `com.victorious.browser`.
 

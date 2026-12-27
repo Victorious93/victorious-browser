@@ -17,7 +17,7 @@ object ToolsCatalog {
                 Tool("panels", "Fleet panels", "Your dashboards & fleet home"),
                 Tool("home", "Home", "Quick links & start page"),
                 Tool("sandboxes", "Sandboxes", "Isolated browsing profiles"),
-                Tool("extensions", "Extensions", "Userscript engine & manager"),
+                Tool("extensions", "Userscripts", "Add and manage your own page tweaks"),
                 Tool("scripts", "User scripts", "Install & edit userscripts"),
             ),
         ),
