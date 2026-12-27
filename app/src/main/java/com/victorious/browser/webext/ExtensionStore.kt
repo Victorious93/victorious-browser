@@ -82,6 +82,10 @@ class ExtensionStore private constructor(context: Context) {
      */
     @Synchronized fun exportJson(): String = ExtensionCodec.encode(registry.extensions, registry.snapshotValues())
 
+    /** Restores userscript extensions from a backup document (used by Backup & restore). */
+    @Synchronized fun restoreBackup(json: String, replace: Boolean): Int =
+        registry.restoreBackup(json, replace).also { commit() }
+
     companion object {
         private const val PREFS = "webext"
         private const val KEY_PAUSED = "paused_hosts"

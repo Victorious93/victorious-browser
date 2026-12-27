@@ -108,6 +108,34 @@ not restored; each tab loads its last URL fresh.
   Firefox, Brave, or Edge (duplicates and unsafe non-web links are skipped,
   with a 5 MB file limit), or tap **Export HTML** to save your bookmarks as a
   standard HTML file.
+
+**Backup & restore.** Open **⋮ → Backup & restore**.
+- **Back up.** Tick what to include: **Bookmarks**, **Browser settings** (search
+  engine, privacy protections, Encrypted DNS, ad-blocking settings, custom filter
+  list addresses and the per-site ad-block allowlist — not the downloaded filter
+  lists themselves), **Fleet panels**, **Site permissions & fireproof sites**, and
+  **User scripts** (including the userscript extensions from the Extensions
+  manager). **Browsing history** is optional and unticked by default.
+  **Saved passwords** is unticked by default; including it asks
+  for your fingerprint or screen lock first, and is refused if the phone has no
+  screen lock. Choose a passphrase of at least 8 characters and type it twice,
+  then tap **Create backup file** and pick where to save the `.vbbackup` file.
+- The whole file is encrypted with your passphrase (AES-256-GCM, key stretched
+  with PBKDF2-HMAC-SHA256 at 310,000 rounds). There is no unencrypted export and
+  no way to recover a forgotten passphrase.
+- **Never included:** cookies, intercepted proxy traffic (the proxy's HTTP
+  history), the proxy inspection certificate's private key, and fleet pairing or
+  trust details.
+- **Restore.** Switch to **Restore**, tap **Choose backup file**, and enter the
+  passphrase. The app shows how many items each part holds. For each part choose
+  **Merge** (keep what you have and add what is new, skipping duplicates) or
+  **Replace** (remove what you have first), then tap **Restore selected**. If a
+  restore fails part-way, the previous data is put back. A wrong passphrase, a
+  damaged file, or a backup made by a newer app version is reported clearly and
+  nothing is changed.
+- The backup format is versioned and holds optional parts, so later features
+  (for example a reading list) can be added; older app versions skip parts they
+  do not know.
 - **Live search suggestions (opt-in).** Off by default so keystrokes are never
   sent to a search engine without your choice. Turn it on in **⋮ → Search
   suggestions: off / on** or inside **⋮ → Search engine**. Even when enabled,

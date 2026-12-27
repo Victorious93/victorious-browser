@@ -71,6 +71,12 @@ class PanelStore private constructor(context: Context) {
         }
     }
 
+    /** Replaces every fleet panel (used by Backup & restore). */
+    fun replaceAll(list: List<Panel>) {
+        _panels.value = list
+        persist()
+    }
+
     companion object {
         private const val PREFS = "fleet_panels"
         private const val KEY = "panels_json"
