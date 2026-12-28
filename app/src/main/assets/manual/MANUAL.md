@@ -258,6 +258,40 @@ Save pages to read later, even without a connection.
 - The older **Screenshot → evidence** item (⋮ → Recon tools) still saves the
   visible area straight into the evidence logger.
 
+## Download safety scan
+
+Check downloaded files for signs of malware.
+
+- **Automatic check.** When **Scan downloads automatically** is on (the default),
+  each download started from the browser is checked on this phone shortly after it
+  finishes, while the browser is open. This check works offline and sends nothing.
+- **Check by hand.** Open **Downloads** (⋮ menu). Each finished download shows
+  **Scan**, or its last result with **Details**. **Scan a file…** (in Downloads, or
+  ⋮ → **Scan a file**) lets you pick any file on the phone.
+- **What the phone checks:** the file's real type from its content compared with
+  its name (for example a `.pdf` that is really an Android app or a Windows
+  program), names with a hidden second extension (like `invoice.pdf.exe`), and
+  risky types such as Android apps (APK), Android code (DEX), Linux and Windows
+  programs, and scripts. ZIP-type archives are looked through without unpacking
+  them to storage, with limits so a huge or booby-trapped archive can't fill the
+  phone. For an APK it shows the package name, version, permission count with
+  sensitive permissions marked, and the signer certificate SHA-256.
+- **Online fingerprint checks** are **off** by default. When you turn them on,
+  only the file's SHA-256 fingerprint is sent, never the file itself, to
+  MalwareBazaar (abuse.ch) and, if you saved your own VirusTotal key in **Check
+  link**, to VirusTotal. MalwareBazaar needs a free abuse.ch Auth-Key from
+  auth.abuse.ch; it is the same key Check link uses for URLhaus and is stored
+  encrypted. Without a key, only the checks on the phone run. Downloads from
+  private tabs are never checked online automatically; tap **Scan** to do that.
+- **Result.** One verdict: **Clean** (nothing found, and an online check found
+  nothing against it), **Unknown** (nothing found on the phone, but nothing
+  confirms it is safe), **Suspicious**, or **Known malware**. Each reason says
+  where it came from. You can copy the SHA-256, **Keep** the file, **Delete file**,
+  or **Share hash**. If an automatic check finds a Suspicious or Known malware
+  file, a notification warns you (if notifications are allowed).
+- If the phone is offline, online checks say **Couldn't check online** and the
+  checks on the phone still work. No check can promise a file is safe.
+
 ## Search settings
 
 Find any setting, screen or fleet tool quickly.

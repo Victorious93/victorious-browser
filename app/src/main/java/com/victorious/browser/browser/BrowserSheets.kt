@@ -719,13 +719,16 @@ internal fun DownloadsSheet(
     onDismiss: () -> Unit,
     onOpenFile: (DownloadRecord) -> Unit,
     onRemove: (DownloadRecord, Boolean) -> Unit,
+    scanLabel: (Long) -> Pair<String, androidx.compose.ui.graphics.Color>? = { null },
+    onScan: ((DownloadRecord) -> Unit)? = null,
+    scanHeader: (@androidx.compose.runtime.Composable () -> Unit)? = null,
 ) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) { delay(1000); tick++ }
     }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Color(0xFF0B0F1A)) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             SheetTitle("Downloads")
             Text(
@@ -734,6 +737,7 @@ internal fun DownloadsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(6.dp))
+            scanHeader?.invoke()
             if (records.isEmpty()) {
                 Text("No downloads yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -756,6 +760,20 @@ internal fun DownloadsSheet(
                         }
                         TextButton(onClick = { onRemove(r, st.state != DownloadState.DONE) }) {
                             Text(if (st.state == DownloadState.DONE) "✕" else "Cancel", color = NeonMagenta)
+                        }
+                    }
+                    if (st.state == DownloadState.DONE && onScan != null) {
+                        val sl = scanLabel(r.downloadId)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (sl != null) {
+                                Text(
+                                    sl.first,
+                                    color = sl.second,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.clickable { onScan(r) }.padding(end = 4.dp),
+                                )
+                            }
+                            TextButton(onClick = { onScan(r) }) { Text(if (sl != null) "Details" else "Scan", color = NeonCyan) }
                         }
                     }
                     HorizontalDivider()
