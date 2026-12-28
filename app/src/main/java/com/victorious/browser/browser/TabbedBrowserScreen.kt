@@ -281,6 +281,16 @@ fun TabbedBrowserScreen(
     val proxyOn by LocalProxyService.isRunning.collectAsState()
     var showHistory by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
+    // Download file scan.
+    val downloadScanner = remember { com.victorious.browser.filescan.DownloadScanner.get(appContext) }
+    val scanSettings = remember { com.victorious.browser.filescan.DownloadScanSettings.get(appContext) }
+    val scanResultsVersion by com.victorious.browser.filescan.DownloadScanner.version.collectAsState()
+    var scanSheetOpen by remember { mutableStateOf(false) }
+    var scanRunning by remember { mutableStateOf(false) }
+    var scanShown by remember { mutableStateOf<com.victorious.browser.filescan.StoredScan?>(null) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    var scanTargetDownload by remember { mutableStateOf<DownloadRecord?>(null) }
+    var scanTargetUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var showTabSwitcher by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
     var showCertInfo by remember { mutableStateOf(false) }
@@ -403,14 +413,99 @@ fun TabbedBrowserScreen(
         urlBarText = displayUrl(activeTab?.url)
     }
 
-    fun startDownloadImpl(url: String, ua: String?, disposition: String?, mime: String?) {
+    fun startDownloadImpl(url: String, ua: String?, disposition: String?, mime: String?, fromPrivateTab: Boolean = activeTab?.incognito == true) {
         if (!URLUtil.isNetworkUrl(url)) {
             Toast.makeText(appContext, "Can't download this link type (only http/https)", Toast.LENGTH_SHORT).show()
             return
         }
+        val idsBefore = downloadStore.records.value.map { it.downloadId }.toSet()
         runCatching { downloadStore.enqueue(url, ua, disposition, mime) }
+            .onSuccess {
+                if (fromPrivateTab) {
+                    downloadStore.records.value.firstOrNull { it.downloadId !in idsBefore }?.let {
+                        com.victorious.browser.filescan.DownloadScanner.get(appContext).markPrivateDownload(it.downloadId)
+                    }
+                }
+            }
             .onSuccess { Toast.makeText(appContext, "Downloading $it", Toast.LENGTH_SHORT).show() }
             .onFailure { Toast.makeText(appContext, "Download failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+    }
+
+    /**
+     * Scans one file. [manual] true when the user tapped Scan: online fingerprint checks may run
+     * (if turned on) even for private-tab downloads. Automatic scans of private-tab downloads
+     * never go online.
+     */
+    fun runFileScan(download: DownloadRecord?, uri: android.net.Uri?, manual: Boolean, showSheet: Boolean) {
+        val target = uri ?: download?.let { downloadScanner.downloadUri(it.downloadId) }
+        scanTargetDownload = download
+        scanTargetUri = target
+        if (showSheet) {
+            scanSheetOpen = true
+            scanShown = null
+            scanError = null
+        }
+        if (target == null) {
+            scanError = "File not available"
+            scanRunning = false
+            return
+        }
+        val name = download?.fileName ?: downloadScanner.displayName(target)
+        val privateDl = download != null && downloadScanner.isPrivateDownload(download.downloadId)
+        val allowOnline = manual || !privateDl
+        val note = if (!allowOnline) "Online fingerprint checks were skipped because this download came from a private tab. Tap Scan to check online." else null
+        scanRunning = true
+        scope.launch {
+            val outcome = runCatching { downloadScanner.scan(target, name, allowOnline, note) }
+            scanRunning = false
+            outcome.onSuccess { (_, result) ->
+                val stored = com.victorious.browser.filescan.StoredScan(
+                    key = download?.let { com.victorious.browser.filescan.DownloadScanner.downloadKey(it.downloadId) } ?: ("uri:" + target.toString()),
+                    fileName = name,
+                    sha256 = result.let { outcome.getOrThrow().first.sha256 },
+                    sizeBytes = outcome.getOrThrow().first.sizeBytes,
+                    verdict = result.verdict,
+                    summary = result.summary,
+                    findings = result.findings,
+                    apk = outcome.getOrThrow().first.apk,
+                    scannedAt = System.currentTimeMillis(),
+                    downloadId = download?.downloadId,
+                    fileUri = target.toString(),
+                )
+                downloadScanner.save(stored)
+                if (showSheet || scanSheetOpen && scanTargetUri == target) scanShown = stored
+                if (!manual) com.victorious.browser.filescan.ScanNotifier.warn(appContext, stored)
+            }.onFailure {
+                if (showSheet) scanError = "Couldn't read this file: " + (it.message ?: "unknown error")
+            }
+        }
+    }
+
+    val scanFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            showDownloads = false
+            runFileScan(null, uri, manual = true, showSheet = true)
+        }
+    }
+
+    // Automatic local scan when a browser download finishes (while the browser is open).
+    val autoScanEnabled by scanSettings.autoScan.collectAsState()
+    LaunchedEffect(autoScanEnabled) {
+        val attempted = HashSet<Long>()
+        while (true) {
+            if (autoScanEnabled) {
+                downloadStore.records.value.forEach { r ->
+                    if (r.downloadId !in attempted &&
+                        downloadStore.status(r.downloadId).state == DownloadState.DONE &&
+                        downloadScanner.find(com.victorious.browser.filescan.DownloadScanner.downloadKey(r.downloadId)) == null
+                    ) {
+                        attempted.add(r.downloadId)
+                        runFileScan(r, null, manual = false, showSheet = false)
+                    }
+                }
+            }
+            delay(3000)
+        }
     }
 
     fun appendConsole(tabId: String, level: String, message: String, source: String, line: Int) {
@@ -732,7 +827,7 @@ fun TabbedBrowserScreen(
                 if (URLUtil.isNetworkUrl(dUrl) && PdfViewerLogic.isPdfMimeOrUrl(dUrl, mime, disposition)) {
                     pendingPdfDownload = Triple(dUrl, ua, disposition)
                 } else {
-                    startDownloadImpl(dUrl, ua, disposition, mime)
+                    startDownloadImpl(dUrl, ua, disposition, mime, fromPrivateTab = privateTab)
                 }
             }
             setOnLongClickListener { v ->
@@ -1498,6 +1593,7 @@ fun TabbedBrowserScreen(
                         item("Passwords") { showPasswords = true }
                         item("Backup & restore") { showBackupRestore = true }
                         item("Downloads") { showDownloads = true }
+                        item("Scan a file") { scanFilePicker.launch(arrayOf("*/*")) }
                         HorizontalDivider()
                         item("Find in page") { showFind = true }
                         item("Voice search") { launchVoiceSearch() }
@@ -2068,6 +2164,64 @@ fun TabbedBrowserScreen(
                 }
             },
             onRemove = { r, deleteFile -> downloadStore.remove(r.downloadId, deleteFile) },
+            scanLabel = { id ->
+                @Suppress("UNUSED_EXPRESSION") scanResultsVersion
+                downloadScanner.find(com.victorious.browser.filescan.DownloadScanner.downloadKey(id))?.let {
+                    (if (it.deleted) "Deleted" else it.verdict.label) to com.victorious.browser.filescan.verdictColor(it.verdict)
+                }
+            },
+            onScan = { r ->
+                val existing = downloadScanner.find(com.victorious.browser.filescan.DownloadScanner.downloadKey(r.downloadId))
+                if (existing != null) {
+                    scanTargetDownload = r
+                    scanTargetUri = existing.fileUri?.let { android.net.Uri.parse(it) } ?: downloadScanner.downloadUri(r.downloadId)
+                    scanShown = existing
+                    scanError = null
+                    scanSheetOpen = true
+                } else {
+                    runFileScan(r, null, manual = true, showSheet = true)
+                }
+            },
+            scanHeader = {
+                com.victorious.browser.filescan.DownloadScanSettingsSection(
+                    onScanFile = { scanFilePicker.launch(arrayOf("*/*")) },
+                )
+            },
+        )
+    }
+
+    if (scanSheetOpen) {
+        com.victorious.browser.filescan.ScanResultSheet(
+            scan = scanShown,
+            scanning = scanRunning,
+            error = scanError,
+            canDelete = scanTargetUri != null,
+            onKeep = { scanSheetOpen = false },
+            onDelete = {
+                val shown = scanShown
+                val uri = scanTargetUri
+                val dl = scanTargetDownload
+                val ok = runCatching {
+                    if (dl != null) {
+                        downloadStore.remove(dl.downloadId, deleteFile = true)
+                        true
+                    } else if (uri != null) {
+                        if (uri.scheme == "file") java.io.File(uri.path ?: "").delete()
+                        else android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) ||
+                            context.contentResolver.delete(uri, null, null) > 0
+                    } else false
+                }.getOrDefault(false)
+                if (ok && shown != null) {
+                    downloadScanner.markDeleted(shown.key)
+                    scanShown = shown.copy(deleted = true)
+                    Toast.makeText(appContext, "File deleted", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(appContext, "Couldn't delete this file", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onRescanOnline = {
+                runFileScan(scanTargetDownload, if (scanTargetDownload == null) scanTargetUri else null, manual = true, showSheet = true)
+            },
         )
     }
 

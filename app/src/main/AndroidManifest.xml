@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Download scan warnings (Suspicious / Known malware). Shown only if the user allows notifications. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Round 1 "sites just work": requested on demand when a page asks for them. -->
     <uses-permission android:name="android.permission.CAMERA" />
