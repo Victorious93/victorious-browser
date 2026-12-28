@@ -66,6 +66,9 @@ object PageScreenshotCapture {
         val viewW = wv.width
         val viewH = wv.height
         if (viewW <= 0 || viewH <= 0) return@withContext null
+        // contentHeight is in CSS px; multiply by the scale to get view pixels.
+        // scrollY / scrollTo and the drawn bitmap are in view pixels.
+        @Suppress("DEPRECATION")
         val scale = wv.scale.takeIf { it > 0f } ?: 1f
         val contentPx = (wv.contentHeight * scale).roundToInt()
         val pageH = max(viewH, contentPx)
@@ -81,14 +84,14 @@ object PageScreenshotCapture {
             } else {
                 if (wholeDocumentDrawEnabled) {
                     out = drawWholeDocument(wv, viewW, pageH, size, onProgress)
-                    if (out != null && !verifyBottom(wv, out, viewW, viewH, pageH, size, scale)) {
+                    if (out != null && !verifyBottom(wv, out, viewW, viewH, pageH, size)) {
                         out.recycle()
                         out = null
                     }
                 }
                 if (out == null) {
                     usedStitch = true
-                    out = scrollAndStitch(wv, viewW, viewH, pageH, size, scale, onProgress)
+                    out = scrollAndStitch(wv, viewW, viewH, pageH, size, onProgress)
                 }
             }
             onProgress(1f)
@@ -156,10 +159,9 @@ object PageScreenshotCapture {
         viewH: Int,
         pageH: Int,
         size: ScreenshotLogic.OutputSize,
-        scale: Float,
     ): Boolean {
         val maxScroll = max(0, pageH - viewH)
-        wv.scrollTo(0, (maxScroll / scale).roundToInt())
+        wv.scrollTo(0, maxScroll)
         awaitFrame(wv)
         val actualScroll = wv.scrollY
         val bottomView = captureViewport(wv) ?: return false
@@ -190,7 +192,6 @@ object PageScreenshotCapture {
         viewH: Int,
         pageH: Int,
         size: ScreenshotLogic.OutputSize,
-        scale: Float,
         onProgress: (Float) -> Unit,
     ): Bitmap? {
         val output = try {
@@ -204,7 +205,7 @@ object PageScreenshotCapture {
         try {
             for ((i, stop) in stops.withIndex()) {
                 coroutineContext.ensureActive()
-                wv.scrollTo(0, (stop / scale).roundToInt())
+                wv.scrollTo(0, stop)
                 awaitFrame(wv)
                 val actual = wv.scrollY.coerceIn(0, pageH)
                 val view = captureViewport(wv) ?: continue
