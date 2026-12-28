@@ -95,6 +95,8 @@ android {
             excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
             pickFirsts += "/META-INF/MANIFEST.MF"
             pickFirsts += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            // BouncyCastle 1.87 ships the same LICENSE.md in bcprov, bcpkix and bcutil; keep one copy.
+            pickFirsts += "META-INF/LICENSE.md"
         }
     }
 }
