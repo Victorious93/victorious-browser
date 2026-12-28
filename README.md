@@ -86,3 +86,5 @@ Third-party open-source licenses and attributions (LittleProxy and Netty under A
 ## Security checks
 
 `.github/workflows/security-scan.yml` scans for committed secrets (gitleaks, full git history) and known-vulnerable dependencies (osv-scanner, plus direct Gradle dependencies) on every pull request, on pushes to `main` and weekly. It is report-only: findings show as warnings and in the run summary, with secret values redacted, and never block a merge.
+
+The first scan flagged a high-severity BouncyCastle advisory (fixed in 1.85), so BouncyCastle (`bcprov-jdk18on` and `bcpkix-jdk18on`) was raised from 1.81.1 to 1.87.
