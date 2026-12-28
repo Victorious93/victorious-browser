@@ -73,6 +73,7 @@ class MainActivity : FragmentActivity() {
     private val pendingPreviewUrls = mutableStateOf<List<String>?>(null)
     private val pendingLinkCheck = mutableStateOf(0)
     private val pendingLookup = mutableStateOf(0)
+    private val pendingVictorLinux = mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +95,7 @@ class MainActivity : FragmentActivity() {
                     onPreviewConsumed = { pendingPreviewUrls.value = null },
                     linkCheckSignal = pendingLinkCheck.value,
                     lookupSignal = pendingLookup.value,
+                    victorLinuxSignal = pendingVictorLinux.value,
                 )
             }
         }
@@ -124,6 +126,11 @@ class MainActivity : FragmentActivity() {
 
     private fun consumeOpenUrl(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra(com.victorious.browser.victorlinux.VictorLinuxPcWidget.EXTRA_OPEN, false)) {
+            intent.removeExtra(com.victorious.browser.victorlinux.VictorLinuxPcWidget.EXTRA_OPEN)
+            pendingVictorLinux.value = pendingVictorLinux.value + 1
+            return
+        }
         consumeSharedLink(intent)
         val url = intent.getStringExtra(BridgeDispatcher.EXTRA_OPEN_URL) ?: return
         val sandbox = intent.getStringExtra(BridgeDispatcher.EXTRA_OPEN_SANDBOX)
@@ -245,6 +252,8 @@ fun VictoriousBrowserApp(
     linkCheckSignal: Int = 0,
     /** Bumped each time text arrives through a "Look up in Victorious" target. */
     lookupSignal: Int = 0,
+    /** Bumped when the VictorLinux PC widget is tapped. */
+    victorLinuxSignal: Int = 0,
 ) {
     val context = LocalContext.current
     // Browser-first: the tabbed browser is the start destination. Fleet tools open as
@@ -299,6 +308,9 @@ fun VictoriousBrowserApp(
     }
     LaunchedEffect(lookupSignal) {
         if (lookupSignal > 0) openTool(AppDestination.Lookup)
+    }
+    LaunchedEffect(victorLinuxSignal) {
+        if (victorLinuxSignal > 0) openTool(AppDestination.VictorLinux)
     }
     LaunchedEffect(pendingOpenUrl) {
         val url = pendingOpenUrl ?: return@LaunchedEffect

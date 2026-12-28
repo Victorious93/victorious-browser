@@ -13,7 +13,7 @@ Victorious Framework · 2026-12-12, status refreshed 2026-12-27 from main at fce
 | B7 | Device pass | Most features are unverified on a device. | `docs/DEVICE_TEST_CHECKLIST.md` run on a real phone and results recorded. A debug test build for this pass is published as a GitHub pre-release (see README "Install / download"). Not run on a phone yet. |
 | B8 | First release | README says no release yet. | Signed release from CI, only when the owner asks. |
 
-Later (from guide §7): per-panel overrides, WireGuard split tunneling and stats, Headscale ACLs and routes. VictorLinux PC: pairing and Check PC built 2026-12-27 (`docs/design/victorlinux-integration.md` steps 1 and 2); next a home-screen status widget, then chat; fleet bridge status only with Fleet Orchestrator sign-off.
+Later (from guide §7): per-panel overrides, WireGuard split tunneling and stats, Headscale ACLs and routes. VictorLinux PC: pairing and Check PC built 2026-12-27 (`docs/design/victorlinux-integration.md` steps 1 and 2); home-screen status widget built (shows the last Check PC result); next chat; fleet bridge status only with Fleet Orchestrator sign-off.
 
 Done from the Later list: bridge ops for blocker and sandboxes (`browser.blocker.status`, `browser.blocker.set`, `browser.sandbox.list`, `browser.sandbox.open`, owner-confirmed `browser.sandbox.delete`). Not device-tested.
 

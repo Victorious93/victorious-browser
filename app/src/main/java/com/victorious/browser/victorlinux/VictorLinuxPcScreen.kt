@@ -78,6 +78,7 @@ fun VictorLinuxPcScreen(
                     store.save(next)
                     saved = next
                     editing = false
+                    VictorLinuxPcWidget.updateAll(context)
                 },
                 onCancel = if (pc != null) ({ editing = false }) else null,
             )
@@ -95,6 +96,7 @@ fun VictorLinuxPcScreen(
                     store.clear()
                     saved = null
                     editing = true
+                    VictorLinuxPcWidget.updateAll(context)
                 },
             )
         }
