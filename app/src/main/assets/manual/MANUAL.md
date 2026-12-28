@@ -257,6 +257,7 @@ Save pages to read later, even without a connection.
   Android 10 and newer need no permission.
 - The older **Screenshot → evidence** item (⋮ → Recon tools) still saves the
   visible area straight into the evidence logger.
+
 ## Search settings
 
 Find any setting, screen or fleet tool quickly.
