@@ -265,6 +265,25 @@ Check downloaded files for signs of malware.
   file, a notification warns you (if notifications are allowed).
 - If the phone is offline, online checks say **Couldn't check online** and the
   checks on the phone still work. No check can promise a file is safe.
+## Search settings
+
+Find any setting, screen or fleet tool quickly.
+
+- Open **⋮ → Search settings**, or open **Fleet tools** and use the **Search
+  settings** box at the top.
+- Type a few letters. Results update as you type. Everyday words work too: "ads"
+  finds **Ad blocking**, "dns" finds **Encrypted DNS**, and "backup", "password",
+  "cookie" and "proxy" find their screens.
+- The best matches come first: exact and starting title matches, then keyword
+  matches, then description matches. Capital letters and accents do not matter,
+  and one typo in a longer word is forgiven (for example "passwrod").
+- Tap a result to open it. Where possible, the setting scrolls into view and
+  pulses briefly in cyan.
+- Settings that normally live only in the ⋮ menu (Desktop site, Reader mode,
+  Night mode, Address bar position, Text size, Search suggestions and Lock
+  private tabs) open in a small **Display & page settings** sheet.
+- If nothing matches, the list says **No matching settings**.
+- Search runs on the phone only and works offline.
 
 ## Sandboxes
 

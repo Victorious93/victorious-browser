@@ -305,6 +305,10 @@ fun TabbedBrowserScreen(
     // Link preview / embed recon / copy-as-embed sheet target (null = closed).
     var previewUrl by remember { mutableStateOf<String?>(null) }
     var showTools by remember { mutableStateOf(false) }
+    // Settings search (⋮ → Search settings, or the search box at the top of Fleet tools).
+    var showSettingsSearch by remember { mutableStateOf(false) }
+    var showQuickSettings by remember { mutableStateOf(false) }
+    var settingsHighlight by remember { mutableStateOf<String?>(null) }
     // Several links shared at once: picker list (stays until dismissed; hidden while a preview is open).
     var sharedPick by remember { mutableStateOf<List<String>?>(null) }
     var urlFocused by remember { mutableStateOf(false) }
@@ -1655,6 +1659,7 @@ fun TabbedBrowserScreen(
                         )
                     }
                     if (!menuRecon) {
+                        item("Search settings") { showSettingsSearch = true }
                         item("New tab") { tabStore.openTab(HOME_URL) }
                         item("New private tab") { tabStore.openTab(HOME_URL, incognito = true) }
                         item("Reopen closed tab", enabled = recentlyClosed.isNotEmpty()) { tabStore.reopenLastClosed() }
@@ -1761,6 +1766,49 @@ fun TabbedBrowserScreen(
         }
 
 
+    }
+
+    /** Opens the screen or sheet a settings-search result points at. */
+    fun openSettingsSearchResult(entry: SettingsSearchEntry) {
+        settingsHighlight = entry.highlight
+        when (entry.destination) {
+            SettingsDestination.HISTORY -> showHistory = true
+            SettingsDestination.BOOKMARKS -> showBookmarks = true
+            SettingsDestination.READING_LIST -> {
+                readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true
+            }
+            SettingsDestination.PASSWORDS -> showPasswords = true
+            SettingsDestination.BACKUP_RESTORE -> showBackupRestore = true
+            SettingsDestination.DOWNLOADS -> showDownloads = true
+            SettingsDestination.FIND_IN_PAGE -> showFind = true
+            SettingsDestination.TRANSLATE -> showTranslateDialog = true
+            SettingsDestination.QUICK_SETTINGS -> showQuickSettings = true
+            SettingsDestination.FIRE -> showFire = true
+            SettingsDestination.PRIVACY_DASHBOARD -> showDashboard = true
+            SettingsDestination.ADBLOCK -> showAdblockSheet = true
+            SettingsDestination.PRIVACY_SETTINGS -> showPrivacySettings = true
+            SettingsDestination.SITE_SETTINGS -> showSiteSettings = true
+            SettingsDestination.SEARCH_ENGINE -> showEngineDialog = true
+            SettingsDestination.DOH -> showDohDialog = true
+            SettingsDestination.FLEET_TOOLS -> showTools = true
+            SettingsDestination.PROXY_HISTORY -> onOpenNetwork()
+            SettingsDestination.COOKIE_JAR -> { refreshCookies(); showCookies = true }
+            SettingsDestination.WEB_STORAGE -> { showStorage = true; refreshStorage() }
+            SettingsDestination.CONSOLE -> showConsole = true
+            SettingsDestination.CLEAR_SITE_DATA -> showClearSite = true
+            SettingsDestination.INJECT -> showInject = true
+            SettingsDestination.URL_TOOLS -> showUrlTools = true
+            SettingsDestination.LINK_PREVIEW -> previewUrl = currentUrl()
+            SettingsDestination.FLEET_PANELS -> showSwitcher = true
+            SettingsDestination.TOOL -> entry.toolId?.let { id ->
+                when (id) {
+                    "network" -> onOpenNetwork()
+                    "extensions" -> onOpenExtensions()
+                    "scripts" -> onOpenScripts()
+                    else -> onOpenTool?.invoke(id)
+                }
+            }
+        }
     }
 
     @Composable
@@ -2146,6 +2194,44 @@ fun TabbedBrowserScreen(
             onOpen = { id -> onOpenTool?.invoke(id) },
             onDismiss = { showTools = false },
             onSiteSettings = { showSiteSettings = true },
+            onSearchPick = { entry -> openSettingsSearchResult(entry) },
+        )
+    }
+
+    if (showSettingsSearch) {
+        SettingsSearchSheet(
+            onPick = { entry -> showSettingsSearch = false; openSettingsSearchResult(entry) },
+            onDismiss = { showSettingsSearch = false },
+        )
+    }
+
+    if (showQuickSettings) {
+        val quickTab = activeId?.let { tabStore.get(it) }
+        val quickUrl = quickTab?.url ?: ""
+        QuickSettingsSheet(
+            state = QuickSettingsState(
+                desktopSite = desktopUa,
+                readerMode = activeId?.let { readerTabs.isActive(it) } == true,
+                readerAvailable = quickUrl.isNotBlank() && !isNewTabUrl(quickUrl) && quickTab?.incognito != true,
+                nightMode = nightMode,
+                bottomAddressBar = bottomAddressBar,
+                textZoomLabel = TextZoom.label(textZoom),
+                canZoomIn = TextZoom.canIncrease(textZoom),
+                canZoomOut = TextZoom.canDecrease(textZoom),
+                searchSuggestions = searchSuggestionsEnabled,
+                lockPrivateTabs = lockPrivateTabs,
+            ),
+            highlightId = settingsHighlight,
+            onDesktopSite = { applyDesktop(it) },
+            onReaderMode = { toggleReader() },
+            onNightMode = { nightSettings.setEnabled(it) },
+            onBottomAddressBar = { browserPrefs.setBottomAddressBar(it) },
+            onZoomIn = { applyTextZoom(TextZoom.stepUp(textZoom)) },
+            onZoomOut = { applyTextZoom(TextZoom.stepDown(textZoom)) },
+            onResetZoom = { applyTextZoom(TextZoom.DEFAULT) },
+            onSearchSuggestions = { browserPrefs.setSearchSuggestions(it) },
+            onLockPrivateTabs = { browserPrefs.setLockPrivateTabs(it) },
+            onDismiss = { showQuickSettings = false; settingsHighlight = null },
         )
     }
 
@@ -2225,7 +2311,8 @@ fun TabbedBrowserScreen(
             onDeleteCredential = { passwordStore.delete(it) },
             onRemoveNeverSave = { passwordStore.removeNeverSave(it) },
             onClearNeverSave = { passwordStore.clearNeverSave() },
-            onDismiss = { showPasswords = false },
+            onDismiss = { showPasswords = false; settingsHighlight = null },
+            highlightId = settingsHighlight,
         )
     }
 
@@ -2615,7 +2702,8 @@ fun TabbedBrowserScreen(
         PrivacySettingsSheet(
             settings = privacy,
             onOpenAdblock = { showPrivacySettings = false; showAdblockSheet = true },
-            onDismiss = { showPrivacySettings = false },
+            onDismiss = { showPrivacySettings = false; settingsHighlight = null },
+            highlightId = settingsHighlight,
         )
     }
     if (showAdblockSheet) {
