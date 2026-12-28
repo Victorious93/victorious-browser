@@ -46,6 +46,8 @@ import com.victorious.browser.ui.components.NeonOutlineButton
 import com.victorious.browser.ui.components.ToolScaffold
 import com.victorious.browser.ui.theme.NeonCyan
 import com.victorious.browser.ui.theme.NeonMagenta
+import com.victorious.browser.webext.editor.ScriptTemplates
+import com.victorious.browser.webext.editor.UserscriptEditorScreen
 
 /**
  * Extension manager for the WebView-native userscript engine.
@@ -64,6 +66,8 @@ fun ExtensionsScreen(
     var detail by remember { mutableStateOf<Extension?>(null) }
     var deleting by remember { mutableStateOf<Extension?>(null) }
     var editing by remember { mutableStateOf<Extension?>(null) }
+    var creating by remember { mutableStateOf<String?>(null) }
+    var pickingTemplate by remember { mutableStateOf(false) }
     var fromUrl by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -112,7 +116,8 @@ fun ExtensionsScreen(
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NeonButton(text = "Paste code", onClick = { importing = true })
+                NeonButton(text = "New script", onClick = { pickingTemplate = true })
+                NeonOutlineButton(text = "Paste code", onClick = { importing = true })
                 NeonOutlineButton(text = "From link", onClick = { fromUrl = true })
                 NeonOutlineButton(
                     text = "Load .user.js",
@@ -184,19 +189,49 @@ fun ExtensionsScreen(
         )
     }
     editing?.let { current ->
-        EditDialog(
-            ext = current,
-            onDismiss = { editing = null },
+        UserscriptEditorScreen(
+            title = "Edit " + current.name,
+            initialSource = current.source,
+            isNew = false,
+            modifier = modifier,
+            onClose = { editing = null },
             onSave = { src ->
                 when (val r = store.updateSource(current.id, src)) {
                     is ExtensionRegistry.InstallResult.Installed -> {
-                        status = "Saved ${r.extension.name}"
-                        editing = null
+                        status = "Saved " + r.extension.name
+                        null
                     }
-                    is ExtensionRegistry.InstallResult.Rejected -> status = "Not saved: ${r.reason}"
+                    is ExtensionRegistry.InstallResult.Rejected -> "Not saved: " + r.reason
                 }
             },
         )
+        return
+    }
+    creating?.let { initial ->
+        UserscriptEditorScreen(
+            title = "New script",
+            initialSource = initial,
+            isNew = true,
+            modifier = modifier,
+            onClose = { creating = null },
+            onSave = { src ->
+                val clash = runCatching {
+                    val meta = (UserscriptParser.parse(src) as? ParseResult.Ok)?.meta
+                    meta != null && store.snapshot().any { it.name == meta.name && it.namespace == meta.namespace }
+                }.getOrDefault(false)
+                if (clash) {
+                    "Not saved: a script with this @name and @namespace already exists. Change @name first."
+                } else when (val r = store.install(src)) {
+                    is ExtensionRegistry.InstallResult.Installed -> {
+                        status = "Saved " + r.extension.name + " (off until you turn it on)"
+                        creating = null
+                        null
+                    }
+                    is ExtensionRegistry.InstallResult.Rejected -> "Not saved: " + r.reason
+                }
+            },
+        )
+        return
     }
     deleting?.let { target ->
         AlertDialog(
@@ -383,31 +418,31 @@ private fun UrlImportDialog(onDismiss: () -> Unit, onDownload: (String) -> Unit)
 }
 
 @Composable
-private fun EditDialog(ext: Extension, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var text by remember(ext.id) { mutableStateOf(ext.source) }
+private fun TemplatePickerDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit ${ext.name}") },
+        title = { Text("New script") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Keep the ==UserScript== block. On/off and private-tab choices stay as they are.",
+                    "Pick a starter. Each one uses a placeholder site (example.invalid) in @match " +
+                        "that you change to your site. New scripts are saved turned off.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text("Source") },
-                    modifier = Modifier.fillMaxWidth().height(260.dp),
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                )
+                ScriptTemplates.all.forEach { t ->
+                    Column(
+                        Modifier.fillMaxWidth().clickable { onPick(t.source) }.padding(vertical = 8.dp),
+                    ) {
+                        Text(t.title, color = NeonCyan, style = MaterialTheme.typography.bodyMedium)
+                        Text(t.description, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         },
-        confirmButton = {
-            TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text("Save", color = NeonCyan) }
-        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
