@@ -265,6 +265,7 @@ Check downloaded files for signs of malware.
   file, a notification warns you (if notifications are allowed).
 - If the phone is offline, online checks say **Couldn't check online** and the
   checks on the phone still work. No check can promise a file is safe.
+
 ## Search settings
 
 Find any setting, screen or fleet tool quickly.
