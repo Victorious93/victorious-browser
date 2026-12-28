@@ -52,9 +52,9 @@ Debug builds can also be assembled from source (below). These are not finished s
 
 Requirements: JDK 17+, Android SDK (compile/target SDK 35, minSdk 26).
 
-@@bash
+```bash
 ./gradlew assembleDebug
-@@
+```
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 

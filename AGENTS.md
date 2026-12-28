@@ -136,10 +136,10 @@ A recon and inspection browser for Android (`com.victorious.browser`, minSdk 26,
 
 #### Build and test
 
-@@bash
+```bash
 ./gradlew assembleDebug          # debug APK: app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # JUnit plus Robolectric for Context classes
-@@
+```
 
 - JDK 17. Dependencies come from `gradle/libs.versions.toml`.
 - CI (`.github/workflows/android.yml`) runs `assembleDebug` and `testDebugUnitTest`. `.github/workflows/security-scan.yml` is a report-only secret and dependency scan.

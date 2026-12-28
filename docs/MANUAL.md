@@ -851,11 +851,11 @@ Privacy features inspired by privacy-first mobile browsers, in Victorious neon. 
 
 **Tracker list update (optional).** Privacy protections → *Tracker list update*. Enter an `https://` URL (no default is shipped, nothing is fetched until you tap *Update now*). The file is JSON, at most 512 KB:
 
-@@json
+```json
 {"version": 3,
  "advertising": ["ads.example.net"],
  "analytics": [], "social": [], "session_replay": [], "cryptomining": []}
-@@
+```
 
 Entries must be plain hostnames. Public suffixes such as `com` or `co.uk` are rejected, invalid entries are skipped and counted, and an update can only ADD hosts to the bundled list. *Remove update* returns to the bundled list.
 
