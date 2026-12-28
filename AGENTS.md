@@ -59,6 +59,7 @@ Status as of 2026-12-27 (main at fce3503):
 - Done: userscripts manager (⋮ → Userscripts).
 - Done: backup and restore (⋮ → Backup & restore), encrypted `.vbbackup` files.
 - Done: offline reading with a reading list (⋮ → Save for offline, ⋮ → Reading list), included as a Backup & restore section.
+- Done: element picker (⋮ → Hide an element) and My rules (typed custom ad-block rules) in the Ad blocking sheet, included in Backup & restore.
 - Open: ROADMAP B7, the phone test pass using `docs/DEVICE_TEST_CHECKLIST.md` and the debug test build published as a GitHub pre-release. ROADMAP B8, the first signed release, waits for the owner to ask.
 - No signed release exists. Nothing has been tested on a phone yet.
 
@@ -68,6 +69,7 @@ Keep this section current: check off or remove items when they ship, and add new
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
 
+- 2026-12-27 — Victorious: added the element picker and My rules for ad blocking. ⋮ → Hide an element (also in the Ad blocking sheet) starts tap-to-hide on http(s) pages: tapped element outlined in neon cyan, bottom bar with the generated selector, Bigger / Smaller / Preview / Cancel / Hide on this site (adds `host##selector` to My rules and re-applies hiding). Selector builder prefers a unique stable id, then tag + stable classes, then an nth-of-type path, with CSS identifier escaping (pure-Kotlin `ElementSelector`, mirrored by the in-page script). Page → app messages use androidx.webkit `WebViewCompat.addWebMessageListener` limited to the page origin with a random per-session token, accepting only validated, length-capped selector strings, plus evaluateJavascript polling; no new addJavascriptInterface; picker script and listener removed on exit or navigation. My rules editor: multiline Adblock Plus-syntax rules (network, `@@`, `##`, `#@#`) with live valid/invalid counts and line numbers, 2,000-line / 256 KB cap, applied through the existing parser/matcher even when no downloaded list is enabled. Backup & restore: My rules in the Browser settings section (Merge appends missing lines, Replace overwrites).
 - 2026-12-27 — Victorious: added a reading list and offline pages (⋮ → Save for offline via WebView web archive + reader-mode text snapshot, 25 MB cap; ⋮ and long-press → Add to reading list with an optional save-offline-too switch; Reading list sheet with unread/read/all filters, search, per-page menu, storage used and delete-all-offline-copies; offline copies open marked "Offline copy" with JavaScript off; internal pages refused, internal and private-tab pages refused; versioned JSON export/import; Reading list section in Backup & restore with Merge/Replace, entries only). Backup & restore fix: Merge on Browser settings now keeps the settings already on the phone (and the built-in ad-block list on/off choices) instead of applying the backup settings, matching the "keep mine" label.
 - 2026-12-27 — Victorious: added Backup & restore (⋮ → Backup & restore): passphrase-encrypted `.vbbackup` export/import via the Storage Access Framework (AES-256-GCM, PBKDF2-HMAC-SHA256 310k, versioned header bound as GCM AAD), optional versioned sections for bookmarks, browser settings incl. ad-block subscriptions, fleet panels, site permissions & fireproof sites, user scripts (simple scripts and userscript extensions via the extensions store JSON export), browsing history (optional, off by default), and saved passwords (off by default, device-lock gated); import preview with per-section Merge/Replace and rollback on failure; excludes cookies, proxy captures / HTTP history, the proxy CA key, and fleet pairing material.
 - 2026-12-27 — Victorious: added the Userscripts manager (⋮ → Userscripts) on top of the existing userscript engine: paste, https-only link import (1 MB cap, no non-https redirects) or file import, edit, on/off, delete; new scripts start off; per-script "Allow in private tabs" (off by default); no injection on file:// or internal app pages; per-site menu entry "Userscripts on this site: N running"; document-start injection through androidx.webkit where supported; JSON export for a future backup feature.
@@ -134,10 +136,10 @@ A recon and inspection browser for Android (`com.victorious.browser`, minSdk 26,
 
 #### Build and test
 
-```bash
+@@bash
 ./gradlew assembleDebug          # debug APK: app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # JUnit plus Robolectric for Context classes
-```
+@@
 
 - JDK 17. Dependencies come from `gradle/libs.versions.toml`.
 - CI (`.github/workflows/android.yml`) runs `assembleDebug` and `testDebugUnitTest`. `.github/workflows/security-scan.yml` is a report-only secret and dependency scan.

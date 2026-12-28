@@ -54,6 +54,8 @@ data class BackupPayload(
     /** key -> Boolean | Int | String | List<String> */
     val settings: Map<String, Any>? = null,
     val adblockLists: BackupAdblockLists? = null,
+    /** The user's own ad-block rules ("My rules" text). Part of the Browser settings section. */
+    val adblockMyRules: String? = null,
     val fleetPanels: List<Panel>? = null,
     val sitePermissions: Map<String, Map<SitePermission, PermissionDecision>>? = null,
     val fireproof: List<String>? = null,
@@ -74,7 +76,7 @@ data class BackupPayload(
 ) {
     fun presentSections(): Set<BackupSection> = buildSet {
         if (bookmarks != null) add(BackupSection.BOOKMARKS)
-        if (settings != null || adblockLists != null) add(BackupSection.SETTINGS)
+        if (settings != null || adblockLists != null || adblockMyRules != null) add(BackupSection.SETTINGS)
         if (fleetPanels != null) add(BackupSection.FLEET_PANELS)
         if (sitePermissions != null || fireproof != null) add(BackupSection.SITE_PERMISSIONS)
         if (userScripts != null || userscriptExtensionsJson != null) add(BackupSection.USER_SCRIPTS)
@@ -85,7 +87,8 @@ data class BackupPayload(
 
     fun count(section: BackupSection): Int = when (section) {
         BackupSection.BOOKMARKS -> bookmarks?.size ?: 0
-        BackupSection.SETTINGS -> (settings?.size ?: 0) + (adblockLists?.let { it.custom.size + it.presetEnabled.size } ?: 0)
+        BackupSection.SETTINGS -> (settings?.size ?: 0) + (adblockLists?.let { it.custom.size + it.presetEnabled.size } ?: 0) +
+            (adblockMyRules?.let { t -> t.split('\n').count { it.isNotBlank() } } ?: 0)
         BackupSection.FLEET_PANELS -> fleetPanels?.size ?: 0
         BackupSection.SITE_PERMISSIONS -> (sitePermissions?.size ?: 0) + (fireproof?.size ?: 0)
         BackupSection.USER_SCRIPTS -> (userScripts?.size ?: 0) + extensionCount(userscriptExtensionsJson)
@@ -103,6 +106,7 @@ data class BackupPayload(
         bookmarks = bookmarks.takeIf { BackupSection.BOOKMARKS in keep },
         settings = settings.takeIf { BackupSection.SETTINGS in keep },
         adblockLists = adblockLists.takeIf { BackupSection.SETTINGS in keep },
+        adblockMyRules = adblockMyRules.takeIf { BackupSection.SETTINGS in keep },
         fleetPanels = fleetPanels.takeIf { BackupSection.FLEET_PANELS in keep },
         sitePermissions = sitePermissions.takeIf { BackupSection.SITE_PERMISSIONS in keep },
         fireproof = fireproof.takeIf { BackupSection.SITE_PERMISSIONS in keep },
@@ -167,7 +171,7 @@ object BackupPayloadCodec {
             }
             sections.put(BackupSection.BOOKMARKS.key, JSONObject().put("items", arr))
         }
-        if (p.settings != null || p.adblockLists != null) {
+        if (p.settings != null || p.adblockLists != null || p.adblockMyRules != null) {
             val s = JSONObject()
             p.settings?.forEach { (k, v) ->
                 if (k in BackupSettingKeys.ALLOWED) {
@@ -186,6 +190,7 @@ object BackupPayloadCodec {
                 }
                 s.put("adblockLists", JSONObject().put("presets", presets).put("custom", custom))
             }
+            p.adblockMyRules?.let { s.put("adblockMyRules", it) }
             sections.put(BackupSection.SETTINGS.key, s)
         }
         p.fleetPanels?.let { list ->
@@ -298,6 +303,7 @@ object BackupPayloadCodec {
 
         var settings: Map<String, Any>? = null
         var adblock: BackupAdblockLists? = null
+        var myRules: String? = null
         sections.optJSONObject(BackupSection.SETTINGS.key)?.let { s ->
             val map = linkedMapOf<String, Any>()
             for (k in s.keys()) {
@@ -311,6 +317,11 @@ object BackupPayloadCodec {
                 }
             }
             settings = map
+            if (s.has("adblockMyRules") && !s.isNull("adblockMyRules")) {
+                val t = s.optString("adblockMyRules")
+                // Oversized rule text from a file is trimmed to the My rules caps.
+                myRules = com.victorious.browser.browser.privacy.MyRulesLogic.capText(t)
+            }
             s.optJSONObject("adblockLists")?.let { al ->
                 val presets = linkedMapOf<String, Boolean>()
                 al.optJSONObject("presets")?.let { po ->
@@ -448,6 +459,7 @@ object BackupPayloadCodec {
             bookmarks = bookmarks,
             settings = settings,
             adblockLists = adblock,
+            adblockMyRules = myRules,
             fleetPanels = panels,
             sitePermissions = sitePerms,
             fireproof = fireproof,
