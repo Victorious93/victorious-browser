@@ -132,5 +132,16 @@
                 <action android:name="com.victorious.browser.action.BRIDGE" />
             </intent-filter>
         </service>
-    </application>
+    
+        <!-- Shares page screenshots (⋮ → Screenshot → Share) from the app cache. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.screenshots"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/screenshot_file_paths" />
+        </provider>
+</application>
 </manifest>

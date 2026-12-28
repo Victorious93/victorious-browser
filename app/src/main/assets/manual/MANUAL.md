@@ -232,6 +232,32 @@ Save pages to read later, even without a connection.
   can include the reading list entries (addresses, titles and read state), but
   never the saved offline copies themselves.
 
+## Screenshots
+
+⋮ → **Screenshot** takes a picture of the page.
+
+- **Visible area** captures just what is on screen. **Full page** captures the
+  whole scrollable page from top to bottom.
+- Very long pages are shrunk so the picture stays within a safe size (at most
+  20,000 pixels tall). The preview tells you when that happened.
+- While a full page is captured, a progress box shows how far it is. Tap
+  **Cancel** to stop; the page goes back to where you were.
+- After capture, a preview opens. Drag the cyan handle at the top and the
+  magenta handle at the bottom to crop, or tap **Reset crop**.
+- **Save to gallery** puts the picture in Pictures/Victorious Browser.
+  **Share** sends it to another app. **Discard** throws it away. Nothing is
+  saved until you pick Save or Share.
+- Small pictures are saved as PNG; very tall or very large ones as JPEG.
+  File names include the site and the time, for example
+  `victorious-example.com-20261227-184000-full.jpg`.
+- In a private tab the app asks "This is a private tab — save a screenshot
+  anyway?" before saving or sharing.
+- Screenshot is not available on a blank page or the new-tab page.
+- On Android 8 and 9, saving to the gallery asks for the storage permission.
+  Android 10 and newer need no permission.
+- The older **Screenshot → evidence** item (⋮ → Recon tools) still saves the
+  visible area straight into the evidence logger.
+
 ## Sandboxes
 
 **What it does.** Named, isolated browsing containers backed by the WebView
