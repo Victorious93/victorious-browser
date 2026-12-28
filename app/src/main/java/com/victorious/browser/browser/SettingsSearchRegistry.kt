@@ -249,6 +249,7 @@ object SettingsSearchRegistry {
         tool("netid", listOf("net id", "spoof", "user agent", "mac", "geo", "identity", "fingerprint")),
         tool("wireguard", listOf("wireguard", "vpn", "tunnel")),
         tool("headscale", listOf("headscale", "tailscale", "mesh", "control plane")),
+        tool("victorlinux", listOf("victorlinux", "victorlinux pc", "pc", "computer", "desktop", "gateway")),
         tool("fleet", listOf("fleet control", "bridge", "controller", "droidcommand")),
         tool("certs", listOf("certificates", "certificate", "ca", "cert", "ssl", "tls")),
         tool("evidence", listOf("evidence", "screenshots", "captures")),
