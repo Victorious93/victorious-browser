@@ -349,6 +349,13 @@ fun TabbedBrowserScreen(
     val readingList by readingListStore.items.collectAsState()
     val saveOfflineToo by readingListStore.saveOfflineToo.collectAsState()
     var showReadingList by remember { mutableStateOf(false) }
+    // Page screenshots (⋮ → Screenshot): choice, progress, preview, private-tab confirm.
+    var showScreenshotChoice by remember { mutableStateOf(false) }
+    var screenshotProgress by remember { mutableStateOf<Float?>(null) }
+    var screenshotJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var screenshotPreview by remember { mutableStateOf<com.victorious.browser.screenshot.ScreenshotPreview?>(null) }
+    var screenshotPrivateAction by remember { mutableStateOf<String?>(null) }
+    var screenshotPendingLegacySave by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var readingStorageBytes by remember { mutableStateOf(0L) }
     var offlineViewVersion by remember { mutableStateOf(0) }
     // tabId -> (original page URL, file:// URL of the saved copy) while a tab shows an offline copy.
@@ -1234,6 +1241,137 @@ fun TabbedBrowserScreen(
         Toast.makeText(appContext, "Saved to evidence: " + case.name, Toast.LENGTH_SHORT).show()
     }
 
+    fun screenshotBlockedBySecureWindow(): Boolean {
+        var ctx: android.content.Context? = context
+        while (ctx is android.content.ContextWrapper) {
+            if (ctx is android.app.Activity) {
+                return (ctx.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0
+            }
+            ctx = ctx.baseContext
+        }
+        return false
+    }
+
+    fun screenshotTarget(): Pair<String, WebView>? {
+        val id = activeId ?: return null
+        val wv = webViews[id] ?: return null
+        val url = tabStore.get(id)?.url ?: wv.url
+        if (com.victorious.browser.screenshot.ScreenshotLogic.isBlankPage(url) ||
+            com.victorious.browser.screenshot.ScreenshotLogic.isBlankPage(wv.url)
+        ) {
+            return null
+        }
+        return id to wv
+    }
+
+    fun openScreenshotChoice() {
+        if (screenshotBlockedBySecureWindow()) {
+            toast("Screenshots are blocked while the screen is protected")
+            return
+        }
+        if (screenshotTarget() == null) {
+            toast("Open a page to take a screenshot")
+            return
+        }
+        showScreenshotChoice = true
+    }
+
+    fun finishScreenshot(
+        id: String,
+        wv: WebView,
+        mode: com.victorious.browser.screenshot.ScreenshotLogic.Mode,
+        result: com.victorious.browser.screenshot.PageScreenshotCapture.Result?,
+    ) {
+        if (result == null) {
+            toast("Screenshot failed")
+            return
+        }
+        val host = hostOf(tabStore.get(id)?.url ?: wv.url.orEmpty()).orEmpty()
+        screenshotPreview = com.victorious.browser.screenshot.ScreenshotPreview(
+            bitmap = result.bitmap,
+            mode = mode,
+            host = host,
+            isPrivateTab = tabStore.get(id)?.incognito == true,
+            downscaled = result.downscaled,
+            capturedAtMs = System.currentTimeMillis(),
+        )
+    }
+
+    fun takeScreenshot(mode: com.victorious.browser.screenshot.ScreenshotLogic.Mode) {
+        showScreenshotChoice = false
+        val target = screenshotTarget()
+        if (target == null) {
+            toast("Open a page to take a screenshot")
+            return
+        }
+        val (id, wv) = target
+        if (mode == com.victorious.browser.screenshot.ScreenshotLogic.Mode.VISIBLE) {
+            finishScreenshot(id, wv, mode, com.victorious.browser.screenshot.PageScreenshotCapture.captureVisible(wv))
+            return
+        }
+        screenshotProgress = 0f
+        screenshotJob = scope.launch {
+            val result = try {
+                com.victorious.browser.screenshot.PageScreenshotCapture.captureFullPage(wv) { p -> screenshotProgress = p }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                null
+            }
+            val cancelled = screenshotJob?.isCancelled == true
+            screenshotProgress = null
+            screenshotJob = null
+            if (cancelled) {
+                result?.bitmap?.recycle()
+                toast("Screenshot cancelled")
+            } else {
+                finishScreenshot(id, wv, mode, result)
+            }
+        }
+    }
+
+    fun croppedScreenshotBytes(preview: com.victorious.browser.screenshot.ScreenshotPreview, top: Float, bottom: Float):
+        Pair<ByteArray, com.victorious.browser.screenshot.ScreenshotLogic.Format> {
+        val src = preview.bitmap
+        val range = com.victorious.browser.screenshot.ScreenshotLogic.cropRange(src.height, top, bottom)
+        val cropped = if (range.top == 0 && range.bottom == src.height) src
+        else Bitmap.createBitmap(src, 0, range.top, src.width, range.height)
+        val format = com.victorious.browser.screenshot.ScreenshotLogic.chooseFormat(cropped.width, cropped.height)
+        val bytes = com.victorious.browser.screenshot.ScreenshotSaver.encode(cropped, format)
+        if (cropped !== src) cropped.recycle()
+        return bytes to format
+    }
+
+    fun saveScreenshotToGallery(top: Float, bottom: Float) {
+        val preview = screenshotPreview ?: return
+        try {
+            val (bytes, format) = croppedScreenshotBytes(preview, top, bottom)
+            val name = com.victorious.browser.screenshot.ScreenshotLogic.fileName(preview.host, preview.capturedAtMs, preview.mode, format)
+            val loc = com.victorious.browser.screenshot.ScreenshotSaver.saveToGallery(appContext, bytes, name, format.mimeType)
+            if (loc != null) {
+                toast("Saved to $loc")
+                screenshotPreview = null
+            } else {
+                toast("Couldn't save the screenshot")
+            }
+        } catch (t: Throwable) {
+            toast("Couldn't save the screenshot")
+        }
+    }
+
+    fun shareScreenshot(top: Float, bottom: Float) {
+        val preview = screenshotPreview ?: return
+        try {
+            val (bytes, format) = croppedScreenshotBytes(preview, top, bottom)
+            val name = com.victorious.browser.screenshot.ScreenshotLogic.fileName(preview.host, preview.capturedAtMs, preview.mode, format)
+            if (com.victorious.browser.screenshot.ScreenshotSaver.share(appContext, bytes, name, format.mimeType)) {
+                screenshotPreview = null
+            } else {
+                toast("Couldn't share the screenshot")
+            }
+        } catch (t: Throwable) {
+            toast("Couldn't share the screenshot")
+        }
+    }
+
     fun runFind(q: String) {
         val wv = activeId?.let { webViews[it] } ?: return
         wv.setFindListener { active, count, done ->
@@ -1380,6 +1518,18 @@ fun TabbedBrowserScreen(
             showQrScanner = true
         } else {
             Toast.makeText(appContext, "Camera permission is needed to scan QR codes", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val screenshotStoragePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val pending = screenshotPendingLegacySave
+        screenshotPendingLegacySave = null
+        if (granted && pending != null) {
+            saveScreenshotToGallery(pending.first, pending.second)
+        } else if (!granted) {
+            toast("Storage permission is needed to save to the gallery on this Android version")
         }
     }
 
@@ -1684,6 +1834,10 @@ fun TabbedBrowserScreen(
                         item("Scan QR code") { launchQrScanner() }
                         item("Open PDF…") { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
                         item("Translate page", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) { showTranslateDialog = true }
+                        item(
+                            "Screenshot",
+                            enabled = !com.victorious.browser.screenshot.ScreenshotLogic.isBlankPage(activeTab?.url),
+                        ) { openScreenshotChoice() }
                         item("Share link") { shareUrl() }
                         item("Copy link") { copyUrl() }
                         item("Check this link", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) {
@@ -2254,6 +2408,77 @@ fun TabbedBrowserScreen(
             onDismiss = { showSwitcher = false },
             onOpenCurrent = { openPanelInTab(it, newTab = false) },
             onOpenNewTab = { openPanelInTab(it, newTab = true) },
+        )
+    }
+
+    if (showScreenshotChoice) {
+        com.victorious.browser.screenshot.ScreenshotChoiceDialog(
+            onVisible = { takeScreenshot(com.victorious.browser.screenshot.ScreenshotLogic.Mode.VISIBLE) },
+            onFullPage = { takeScreenshot(com.victorious.browser.screenshot.ScreenshotLogic.Mode.FULL_PAGE) },
+            onDismiss = { showScreenshotChoice = false },
+        )
+    }
+
+    screenshotProgress?.let { p ->
+        com.victorious.browser.screenshot.ScreenshotProgressDialog(
+            progress = p,
+            onCancel = {
+                screenshotJob?.cancel()
+                screenshotProgress = null
+            },
+        )
+    }
+
+    screenshotPreview?.let { preview ->
+        com.victorious.browser.screenshot.ScreenshotPreviewSheet(
+            preview = preview,
+            onSave = { top, bottom ->
+                screenshotPendingLegacySave = top to bottom
+                if (preview.isPrivateTab) {
+                    screenshotPrivateAction = "save"
+                } else if (
+                    com.victorious.browser.screenshot.ScreenshotSaver.needsLegacyPermission() &&
+                    ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    screenshotStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                } else {
+                    screenshotPendingLegacySave = null
+                    saveScreenshotToGallery(top, bottom)
+                }
+            },
+            onShare = { top, bottom ->
+                screenshotPendingLegacySave = top to bottom
+                if (preview.isPrivateTab) screenshotPrivateAction = "share" else {
+                    screenshotPendingLegacySave = null
+                    shareScreenshot(top, bottom)
+                }
+            },
+            onDiscard = { screenshotPreview = null },
+        )
+    }
+
+    screenshotPrivateAction?.let { action ->
+        com.victorious.browser.screenshot.PrivateScreenshotConfirmDialog(
+            action = action,
+            onConfirm = {
+                screenshotPrivateAction = null
+                val pending = screenshotPendingLegacySave
+                screenshotPendingLegacySave = null
+                if (pending != null) {
+                    if (action == "share") {
+                        shareScreenshot(pending.first, pending.second)
+                    } else if (
+                        com.victorious.browser.screenshot.ScreenshotSaver.needsLegacyPermission() &&
+                        ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        screenshotPendingLegacySave = pending
+                        screenshotStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    } else {
+                        saveScreenshotToGallery(pending.first, pending.second)
+                    }
+                }
+            },
+            onDismiss = { screenshotPrivateAction = null; screenshotPendingLegacySave = null },
         )
     }
 
