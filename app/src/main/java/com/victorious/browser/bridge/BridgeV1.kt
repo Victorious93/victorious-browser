@@ -370,6 +370,8 @@ object ConfigBackup {
         "fleet_export_config",
         "virustotal_settings",
         "urlhaus_settings",
+        "victorlinux_pc",
+        "victorlinux_secrets",
     )
 
     /** Keys inside otherwise-safe prefs that must never leave the device. */
