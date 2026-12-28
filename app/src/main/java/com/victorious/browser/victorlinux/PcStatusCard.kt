@@ -50,6 +50,7 @@ object PcStatusCache {
             .putString("label", pc.label)
             .putLong("at", System.currentTimeMillis())
             .apply()
+        VictorLinuxPcWidget.updateAll(context)
     }
 
     fun read(context: Context): Entry? {
@@ -61,10 +62,8 @@ object PcStatusCache {
 
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        VictorLinuxPcWidget.updateAll(context)
     }
-
-    /** Set by the widget; the screen calls it after each check so the widget updates. */
-    @Volatile var onChanged: ((Context) -> Unit)? = null
 }
 
 fun PcStatus.Tone.color(): Color =
@@ -92,7 +91,6 @@ fun PcStatusCard(
     fun record(next: PcState) {
         state = next
         PcStatusCache.write(context, pc, next)
-        PcStatusCache.onChanged?.invoke(context)
     }
 
     Column(
@@ -167,7 +165,6 @@ fun PcStatusCard(
                 TextButton(onClick = {
                     confirmRemove = false
                     PcStatusCache.clear(context)
-                    PcStatusCache.onChanged?.invoke(context)
                     onRemove()
                 }) { Text("Remove", color = StatusDanger) }
             },

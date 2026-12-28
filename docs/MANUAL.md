@@ -584,6 +584,7 @@ Tools → **VictorLinux PC** pairs this phone with your VictorLinux PC's inferen
 - A certificate is accepted only if it matches the pin and names the saved address (for a tunnel, the pin alone).
 - **Trusted private link with no TLS** allows plain `http` for a mesh or VPN you trust. Your key and replies are then not encrypted.
 - **Remove** deletes the key, its Keystore key, the pin and the pinned id from the phone. Nothing changes on the PC.
+- **Widget:** long-press your home screen → Widgets → Victorious Browser → **VictorLinux PC**. It shows the last Check PC result and how long ago it ran; tap it to open VictorLinux PC and check again. The widget never connects to the PC itself and holds no key.
 - Chat with the PC's model is not built yet.
 
 [Certain] Address, pin and status rules are unit-tested. [Guessing] Not tried against a real VictorLinux PC or on a phone yet.

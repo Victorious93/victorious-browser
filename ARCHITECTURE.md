@@ -42,7 +42,7 @@ FleetBridgeService (bridge/)  ← droidcommand-AI controller, Messenger IPC, EXT
 | `lookup/` | Lookup and reverse lookup for phone, address, email, IP and domain (#59) |
 | `evidence/`, `export/` | Evidence logger and report; fleet export to clipboard, intent or HTTP sink |
 | `wireguard/`, `headscale/` | WireGuard tunnel (GoBackend) and Headscale API client |
-| `victorlinux/` | VictorLinux PC pairing: address rules, Keystore-wrapped key, per-connection pinned TLS (`PinnedTrustManager`), `GET /victor/companion` and the status states |
+| `victorlinux/` | VictorLinux PC pairing: address rules, Keystore-wrapped key, per-connection pinned TLS (`PinnedTrustManager`), `GET /victor/companion` and the status states; `VictorLinuxPcWidget` shows the last result from the non-secret `victorlinux_status` cache |
 | `help/`, `home/`, `ui/` | In-app manual, new-tab page, theme and shared UI |
 
 ## 3. Surfaces that reach outside the app

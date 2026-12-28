@@ -132,5 +132,17 @@
                 <action android:name="com.victorious.browser.action.BRIDGE" />
             </intent-filter>
         </service>
+        <!-- VictorLinux PC status widget: reads the last Check PC result only, no network. -->
+        <receiver
+            android:name=".victorlinux.VictorLinuxPcWidget"
+            android:exported="true"
+            android:label="@string/widget_victorlinux">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_victorlinux_pc" />
+        </receiver>
     </application>
 </manifest>
