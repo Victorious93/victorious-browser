@@ -379,8 +379,18 @@ class AdblockListManager internal constructor(
         AdblockEngine.update(AdblockMatcher.build(parsed))
     }
 
+    /** Rebuilds the matcher from saved lists plus My rules (called after My rules change). */
+    fun rebuildNow() {
+        rebuildMatcherSync(_lists.value)
+    }
+
     private fun readEnabledListsFromDisk(listsSnapshot: List<AdblockListInfo>): List<ParsedFilterList> {
         val out = ArrayList<ParsedFilterList>()
+        // My rules go first so the user's own hide rules are never crowded out by the cosmetic cap.
+        runCatching {
+            val f = myRulesFile()
+            if (f.isFile && f.length() <= MyRulesLogic.MAX_BYTES) MyRulesStore.parseStored(f.readText(Charsets.UTF_8)) else null
+        }.getOrNull()?.let { out.add(it) }
         for (info in listsSnapshot) {
             if (!info.enabled) continue
             val f = listFile(info.id)
@@ -395,6 +405,8 @@ class AdblockListManager internal constructor(
         }
         return out
     }
+
+    private fun myRulesFile(): File = File(listsDir.parentFile ?: listsDir, MyRulesStore.FILE_NAME)
 
     private fun listFile(id: String): File {
         val safe = id.replace(Regex("[^a-zA-Z0-9_-]"), "_")

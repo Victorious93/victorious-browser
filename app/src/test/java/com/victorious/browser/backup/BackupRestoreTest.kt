@@ -44,6 +44,7 @@ class BackupRestoreTest {
             presetEnabled = mapOf("easylist" to true, "easyprivacy" to false),
             custom = listOf(Triple("My list", "https://lists.example/custom.txt", true)),
         ),
+        adblockMyRules = "||mine.example^\nexample.com##.banner",
         fleetPanels = listOf(Panel("p1", "Headscale", "http://100.64.0.1:8080/", PanelKind.HEADSCALE_ADMIN, true)),
         sitePermissions = mapOf("example.com" to mapOf(SitePermission.CAMERA to PermissionDecision.ALLOW)),
         fireproof = listOf("bank.example"),
@@ -463,5 +464,26 @@ class BackupRestoreTest {
     fun decrypt_round_trip_bytes_match() {
         val plain = BackupPayloadCodec.encode(sample())
         assertArrayEquals(plain, BackupCrypto.decrypt(BackupCrypto.encrypt(plain, pass), pass))
+    }
+
+    @Test
+    fun my_rules_round_trip_in_settings_section_and_merge_appends_missing_lines() {
+        val bytes = BackupPayloadCodec.encode(sample())
+        val back = BackupPayloadCodec.decode(bytes)
+        assertEquals("||mine.example^\nexample.com##.banner", back.adblockMyRules)
+        assertTrue(BackupSection.SETTINGS in back.presentSections())
+        // Only exported when the settings section is ticked.
+        assertNull(sample().only(setOf(BackupSection.BOOKMARKS)).adblockMyRules)
+        // A payload holding only My rules still counts as the settings section.
+        val onlyRules = BackupPayload(adblockMyRules = "||x.example^")
+        assertEquals(setOf(BackupSection.SETTINGS), onlyRules.presentSections())
+        assertEquals("||x.example^", BackupPayloadCodec.decode(BackupPayloadCodec.encode(onlyRules)).adblockMyRules)
+
+        val logic = com.victorious.browser.browser.privacy.MyRulesLogic
+        val (merged, added) = logic.merge("||keep.example^\n||mine.example^", back.adblockMyRules!!, replace = false)
+        assertEquals("||keep.example^\n||mine.example^\nexample.com##.banner", merged)
+        assertEquals(1, added)
+        val (replaced, _) = logic.merge("||keep.example^", back.adblockMyRules!!, replace = true)
+        assertEquals(back.adblockMyRules, replaced)
     }
 }
