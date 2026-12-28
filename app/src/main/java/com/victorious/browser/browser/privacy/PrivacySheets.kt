@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.victorious.browser.ui.components.NeonButton
 import com.victorious.browser.ui.theme.NeonCyan
+import com.victorious.browser.browser.SettingsHighlight
+import com.victorious.browser.browser.settingsHighlight
 import com.victorious.browser.ui.theme.NeonMagenta
 import com.victorious.browser.ui.theme.NeonViolet
 
@@ -97,15 +99,21 @@ fun FireIcon(modifier: Modifier = Modifier.size(22.dp)) {
 }
 
 @Composable
-private fun Title(text: String) = Text(
+private fun Title(text: String, modifier: Modifier = Modifier) = Text(
     text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-    color = NeonCyan, modifier = Modifier.padding(bottom = 8.dp),
+    color = NeonCyan, modifier = modifier.padding(bottom = 8.dp),
 )
 
 @Composable
-private fun ToggleRow(label: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(
+    label: String,
+    sub: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp),
+        modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -239,7 +247,7 @@ fun FireSheet(host: String?, fireproofCount: Int, onFire: (FireOptions) -> Unit,
 /** All toggles + Fireproof manager. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrivacySettingsSheet(settings: PrivacySettings, onOpenAdblock: () -> Unit = {}, onDismiss: () -> Unit) {
+fun PrivacySettingsSheet(settings: PrivacySettings, onOpenAdblock: () -> Unit = {}, onDismiss: () -> Unit, highlightId: String? = null) {
     val block by settings.blockTrackers.collectAsState()
     val https by settings.forceHttps.collectAsState()
     val gpc by settings.gpc.collectAsState()
@@ -263,16 +271,16 @@ fun PrivacySettingsSheet(settings: PrivacySettings, onOpenAdblock: () -> Unit = 
                 "All off by default — for recon, trackers, raw URLs and referrers are often the signal.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            ToggleRow("Tracker & ad loading protection", "Block known 3rd-party tracker/ad hosts (still logged)", block, settings::setBlockTrackers)
-            ToggleRow("Force HTTPS", "Upgrade http→https; skips IPs, localhost, LAN names, custom ports", https, settings::setForceHttps)
-            ToggleRow("Global Privacy Control", "Send Sec-GPC: 1 and set navigator.globalPrivacyControl", gpc, settings::setGpc)
-            ToggleRow("Strip link tracking", "Remove utm_*, fbclid, gclid, mc_eid… from navigations", strip, settings::setStripParams)
-            ToggleRow("Trim referrer", "Cross-site navigations send origin only; none on https→http", ref, settings::setTrimReferrer)
-            ToggleRow("Cookie pop-up protection (lite)", "Best-effort: click reject / hide consent banners", pops, settings::setCookiePopups)
-            ToggleRow("Clear on exit", "Run Fire (everywhere) when the app goes to background or closes", exit, settings::setClearOnExit)
-            ToggleRow("Lock private tabs", "Require fingerprint or screen lock when opening or returning to private tabs", lockPrivate, browserPrefs::setLockPrivateTabs)
+            ToggleRow("Tracker & ad loading protection", "Block known 3rd-party tracker/ad hosts (still logged)", block, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_TRACKERS, highlightId), onChange = settings::setBlockTrackers)
+            ToggleRow("Force HTTPS", "Upgrade http→https; skips IPs, localhost, LAN names, custom ports", https, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_HTTPS, highlightId), onChange = settings::setForceHttps)
+            ToggleRow("Global Privacy Control", "Send Sec-GPC: 1 and set navigator.globalPrivacyControl", gpc, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_GPC, highlightId), onChange = settings::setGpc)
+            ToggleRow("Strip link tracking", "Remove utm_*, fbclid, gclid, mc_eid… from navigations", strip, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_STRIP, highlightId), onChange = settings::setStripParams)
+            ToggleRow("Trim referrer", "Cross-site navigations send origin only; none on https→http", ref, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_REFERRER, highlightId), onChange = settings::setTrimReferrer)
+            ToggleRow("Cookie pop-up protection (lite)", "Best-effort: click reject / hide consent banners", pops, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_COOKIE_POPUPS, highlightId), onChange = settings::setCookiePopups)
+            ToggleRow("Clear on exit", "Run Fire (everywhere) when the app goes to background or closes", exit, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_CLEAR_ON_EXIT, highlightId), onChange = settings::setClearOnExit)
+            ToggleRow("Lock private tabs", "Require fingerprint or screen lock when opening or returning to private tabs", lockPrivate, modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_LOCK_PRIVATE, highlightId), onChange = browserPrefs::setLockPrivateTabs)
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
-            Title("Fireproof sites")
+            Title("Fireproof sites", modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_FIREPROOF, highlightId))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = newHost, onValueChange = { newHost = it }, singleLine = true, modifier = Modifier.weight(1f),
@@ -287,11 +295,11 @@ fun PrivacySettingsSheet(settings: PrivacySettings, onOpenAdblock: () -> Unit = 
                 HostRow(h) { settings.removeFireproof(h) }
             }
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
-            Title("Tracker blocking exceptions")
+            Title("Tracker blocking exceptions", modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_EXCEPTIONS, highlightId))
             if (allow.isEmpty()) Text("None. Add one from the shield on any page.", style = MaterialTheme.typography.bodySmall)
             allow.sorted().forEach { h -> HostRow(h) { settings.setAllowed(h, false) } }
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
-            TrackerUpdateSection()
+            TrackerUpdateSection(highlightId)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -299,14 +307,14 @@ fun PrivacySettingsSheet(settings: PrivacySettings, onOpenAdblock: () -> Unit = 
 
 /** Optional: fetch extra tracker hosts from a user-supplied https URL (no default, no backend). */
 @Composable
-private fun TrackerUpdateSection() {
+private fun TrackerUpdateSection(highlightId: String? = null) {
     val ctx = LocalContext.current
     val store = remember { TrackerListStore.get(ctx) }
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf(store.url) }
     var status by remember { mutableStateOf(store.status()) }
     var busy by remember { mutableStateOf(false) }
-    Title("Tracker list update (optional)")
+    Title("Tracker list update (optional)", modifier = Modifier.settingsHighlight(SettingsHighlight.PRIVACY_TRACKER_LIST, highlightId))
     Text(
         "Adds hosts to the bundled list from an https URL you trust (JSON, see docs/MANUAL.md). Nothing is fetched until you tap Update. Updates only ever add blocked hosts.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -147,7 +147,11 @@ import com.victorious.browser.browser.privacy.PrivacyInjector
 import com.victorious.browser.browser.privacy.PrivacySettings
 import com.victorious.browser.browser.privacy.AdblockSafety
 import com.victorious.browser.browser.privacy.AdblockSheet
+import com.victorious.browser.browser.privacy.ElementPickerBar
+import com.victorious.browser.browser.privacy.ElementPickerController
 import com.victorious.browser.browser.privacy.HostUtil
+import com.victorious.browser.browser.privacy.MyRulesLogic
+import com.victorious.browser.browser.privacy.MyRulesStore
 import com.victorious.browser.browser.privacy.PrivacySettingsSheet
 import com.victorious.browser.browser.privacy.PrivacyShieldIcon
 import com.victorious.browser.browser.privacy.PrivacyStats
@@ -281,6 +285,16 @@ fun TabbedBrowserScreen(
     val proxyOn by LocalProxyService.isRunning.collectAsState()
     var showHistory by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
+    // Download file scan.
+    val downloadScanner = remember { com.victorious.browser.filescan.DownloadScanner.get(appContext) }
+    val scanSettings = remember { com.victorious.browser.filescan.DownloadScanSettings.get(appContext) }
+    val scanResultsVersion by com.victorious.browser.filescan.DownloadScanner.version.collectAsState()
+    var scanSheetOpen by remember { mutableStateOf(false) }
+    var scanRunning by remember { mutableStateOf(false) }
+    var scanShown by remember { mutableStateOf<com.victorious.browser.filescan.StoredScan?>(null) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    var scanTargetDownload by remember { mutableStateOf<DownloadRecord?>(null) }
+    var scanTargetUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var showTabSwitcher by remember { mutableStateOf(false) }
     var showEngineDialog by remember { mutableStateOf(false) }
     var showCertInfo by remember { mutableStateOf(false) }
@@ -291,6 +305,10 @@ fun TabbedBrowserScreen(
     // Link preview / embed recon / copy-as-embed sheet target (null = closed).
     var previewUrl by remember { mutableStateOf<String?>(null) }
     var showTools by remember { mutableStateOf(false) }
+    // Settings search (⋮ → Search settings, or the search box at the top of Fleet tools).
+    var showSettingsSearch by remember { mutableStateOf(false) }
+    var showQuickSettings by remember { mutableStateOf(false) }
+    var settingsHighlight by remember { mutableStateOf<String?>(null) }
     // Several links shared at once: picker list (stays until dismissed; hidden while a preview is open).
     var sharedPick by remember { mutableStateOf<List<String>?>(null) }
     var urlFocused by remember { mutableStateOf(false) }
@@ -320,12 +338,24 @@ fun TabbedBrowserScreen(
     var showFire by remember { mutableStateOf(false) }
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showAdblockSheet by remember { mutableStateOf(false) }
+    // Element picker (tap-to-hide).
+    val elementPicker = remember { ElementPickerController(appContext) }
+    var pickerActive by remember { mutableStateOf(false) }
+    var pickerSelector by remember { mutableStateOf<String?>(null) }
+    var pickerPreviewing by remember { mutableStateOf(false) }
 
     // Reading list + offline pages.
     val readingListStore = remember { ReadingListStore.get(appContext) }
     val readingList by readingListStore.items.collectAsState()
     val saveOfflineToo by readingListStore.saveOfflineToo.collectAsState()
     var showReadingList by remember { mutableStateOf(false) }
+    // Page screenshots (⋮ → Screenshot): choice, progress, preview, private-tab confirm.
+    var showScreenshotChoice by remember { mutableStateOf(false) }
+    var screenshotProgress by remember { mutableStateOf<Float?>(null) }
+    var screenshotJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var screenshotPreview by remember { mutableStateOf<com.victorious.browser.screenshot.ScreenshotPreview?>(null) }
+    var screenshotPrivateAction by remember { mutableStateOf<String?>(null) }
+    var screenshotPendingLegacySave by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var readingStorageBytes by remember { mutableStateOf(0L) }
     var offlineViewVersion by remember { mutableStateOf(0) }
     // tabId -> (original page URL, file:// URL of the saved copy) while a tab shows an offline copy.
@@ -381,6 +411,17 @@ fun TabbedBrowserScreen(
 
     val activeTab = tabs.firstOrNull { it.id == activeId }
 
+    // Leaving the page (navigation, reload to another address, or switching tabs) ends picking and removes the picker script.
+    val pickerWatchUrl = activeTab?.url
+    LaunchedEffect(pickerWatchUrl, activeId) {
+        if (pickerActive && (elementPicker.activeTabId != activeId || pickerWatchUrl != elementPicker.sessionUrl)) {
+            elementPicker.stop()
+            pickerActive = false
+            pickerSelector = null
+            pickerPreviewing = false
+        }
+    }
+
     // Links shared into the app (ACTION_SEND) open the preview sheet.
     LaunchedEffect(externalPreviewUrls) {
         val urls = externalPreviewUrls ?: return@LaunchedEffect
@@ -403,14 +444,99 @@ fun TabbedBrowserScreen(
         urlBarText = displayUrl(activeTab?.url)
     }
 
-    fun startDownloadImpl(url: String, ua: String?, disposition: String?, mime: String?) {
+    fun startDownloadImpl(url: String, ua: String?, disposition: String?, mime: String?, fromPrivateTab: Boolean = activeTab?.incognito == true) {
         if (!URLUtil.isNetworkUrl(url)) {
             Toast.makeText(appContext, "Can't download this link type (only http/https)", Toast.LENGTH_SHORT).show()
             return
         }
+        val idsBefore = downloadStore.records.value.map { it.downloadId }.toSet()
         runCatching { downloadStore.enqueue(url, ua, disposition, mime) }
+            .onSuccess {
+                if (fromPrivateTab) {
+                    downloadStore.records.value.firstOrNull { it.downloadId !in idsBefore }?.let {
+                        com.victorious.browser.filescan.DownloadScanner.get(appContext).markPrivateDownload(it.downloadId)
+                    }
+                }
+            }
             .onSuccess { Toast.makeText(appContext, "Downloading $it", Toast.LENGTH_SHORT).show() }
             .onFailure { Toast.makeText(appContext, "Download failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+    }
+
+    /**
+     * Scans one file. [manual] true when the user tapped Scan: online fingerprint checks may run
+     * (if turned on) even for private-tab downloads. Automatic scans of private-tab downloads
+     * never go online.
+     */
+    fun runFileScan(download: DownloadRecord?, uri: android.net.Uri?, manual: Boolean, showSheet: Boolean) {
+        val target = uri ?: download?.let { downloadScanner.downloadUri(it.downloadId) }
+        scanTargetDownload = download
+        scanTargetUri = target
+        if (showSheet) {
+            scanSheetOpen = true
+            scanShown = null
+            scanError = null
+        }
+        if (target == null) {
+            scanError = "File not available"
+            scanRunning = false
+            return
+        }
+        val name = download?.fileName ?: downloadScanner.displayName(target)
+        val privateDl = download != null && downloadScanner.isPrivateDownload(download.downloadId)
+        val allowOnline = manual || !privateDl
+        val note = if (!allowOnline) "Online fingerprint checks were skipped because this download came from a private tab. Tap Scan to check online." else null
+        scanRunning = true
+        scope.launch {
+            val outcome = runCatching { downloadScanner.scan(target, name, allowOnline, note) }
+            scanRunning = false
+            outcome.onSuccess { (_, result) ->
+                val stored = com.victorious.browser.filescan.StoredScan(
+                    key = download?.let { com.victorious.browser.filescan.DownloadScanner.downloadKey(it.downloadId) } ?: ("uri:" + target.toString()),
+                    fileName = name,
+                    sha256 = result.let { outcome.getOrThrow().first.sha256 },
+                    sizeBytes = outcome.getOrThrow().first.sizeBytes,
+                    verdict = result.verdict,
+                    summary = result.summary,
+                    findings = result.findings,
+                    apk = outcome.getOrThrow().first.apk,
+                    scannedAt = System.currentTimeMillis(),
+                    downloadId = download?.downloadId,
+                    fileUri = target.toString(),
+                )
+                downloadScanner.save(stored)
+                if (showSheet || scanSheetOpen && scanTargetUri == target) scanShown = stored
+                if (!manual) com.victorious.browser.filescan.ScanNotifier.warn(appContext, stored)
+            }.onFailure {
+                if (showSheet) scanError = "Couldn't read this file: " + (it.message ?: "unknown error")
+            }
+        }
+    }
+
+    val scanFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            showDownloads = false
+            runFileScan(null, uri, manual = true, showSheet = true)
+        }
+    }
+
+    // Automatic local scan when a browser download finishes (while the browser is open).
+    val autoScanEnabled by scanSettings.autoScan.collectAsState()
+    LaunchedEffect(autoScanEnabled) {
+        val attempted = HashSet<Long>()
+        while (true) {
+            if (autoScanEnabled) {
+                downloadStore.records.value.forEach { r ->
+                    if (r.downloadId !in attempted &&
+                        downloadStore.status(r.downloadId).state == DownloadState.DONE &&
+                        downloadScanner.find(com.victorious.browser.filescan.DownloadScanner.downloadKey(r.downloadId)) == null
+                    ) {
+                        attempted.add(r.downloadId)
+                        runFileScan(r, null, manual = false, showSheet = false)
+                    }
+                }
+            }
+            delay(3000)
+        }
     }
 
     fun appendConsole(tabId: String, level: String, message: String, source: String, line: Int) {
@@ -732,7 +858,7 @@ fun TabbedBrowserScreen(
                 if (URLUtil.isNetworkUrl(dUrl) && PdfViewerLogic.isPdfMimeOrUrl(dUrl, mime, disposition)) {
                     pendingPdfDownload = Triple(dUrl, ua, disposition)
                 } else {
-                    startDownloadImpl(dUrl, ua, disposition, mime)
+                    startDownloadImpl(dUrl, ua, disposition, mime, fromPrivateTab = privateTab)
                 }
             }
             setOnLongClickListener { v ->
@@ -915,6 +1041,62 @@ fun TabbedBrowserScreen(
 
     fun toast(msg: String) = Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
 
+    fun stopElementPicker() {
+        elementPicker.stop()
+        pickerActive = false
+        pickerSelector = null
+        pickerPreviewing = false
+    }
+
+    fun startElementPicker() {
+        val id = activeId
+        val wv = id?.let { webViews[it] }
+        val url = activeTab?.url
+        if (id == null || wv == null || !ReadingListLogic.isWebUrl(url) || offlineViews.containsKey(id)) {
+            toast("Hide an element works only on web pages (http or https).")
+            return
+        }
+        if (!browserPrefs.adBlocking.value) {
+            toast("Turn on ad blocking first (⋮ → Ad blocking) so hidden elements stay hidden.")
+        }
+        pickerSelector = null
+        pickerPreviewing = false
+        pickerActive = elementPicker.start(wv, id, url!!) { sel -> pickerSelector = sel }
+        if (!pickerActive) toast("Couldn't start the element picker on this page.")
+    }
+
+    fun hidePickedElement() {
+        val sel = pickerSelector ?: return
+        val url = elementPicker.sessionUrl ?: activeTab?.url
+        val host = HostUtil.hostOf(url)
+        val rule = MyRulesLogic.siteHideRule(host, sel)
+        stopElementPicker()
+        if (rule == null) {
+            toast("Couldn't make a hide rule for that element.")
+            return
+        }
+        val err = MyRulesStore.get(appContext).addRule(rule, appContext)
+        if (err != null) { toast(err); return }
+        // Re-apply cosmetic hiding on the current page right away.
+        activeId?.let { tid ->
+            webViews[tid]?.let { wv ->
+                val pageUrl = wv.url
+                if (browserPrefs.adBlocking.value && !pageUrl.isNullOrBlank() && pageUrl.startsWith("http")) {
+                    val allow = browserPrefs.adblockAllowlist.value + privacy.allowlist.value
+                    val css = com.victorious.browser.browser.privacy.AdblockEngine.matcher.cosmeticCssFor(pageUrl, allow)
+                    val quoted = org.json.JSONObject.quote(css ?: "")
+                    wv.evaluateJavascript(
+                        "(function(){var id='vb-adblock-cosmetic';var s=document.getElementById(id);" +
+                            "if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}" +
+                            "s.textContent=" + quoted + ";})();",
+                        null,
+                    )
+                }
+            }
+        }
+        toast(if (browserPrefs.adBlocking.value) "Hidden on this site. Rule added to My rules." else "Rule added to My rules. Turn on ad blocking to apply it.")
+    }
+
     /** Runs [action] if allowed; refuses internal / non-web pages and private tabs. */
     fun guardedOfflineAction(url: String?, isPrivate: Boolean, action: () -> Unit) {
         when (ReadingListLogic.guard(url, isPrivate)) {
@@ -1059,6 +1241,137 @@ fun TabbedBrowserScreen(
         Toast.makeText(appContext, "Saved to evidence: " + case.name, Toast.LENGTH_SHORT).show()
     }
 
+    fun screenshotBlockedBySecureWindow(): Boolean {
+        var ctx: android.content.Context? = context
+        while (ctx is android.content.ContextWrapper) {
+            if (ctx is android.app.Activity) {
+                return (ctx.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0
+            }
+            ctx = ctx.baseContext
+        }
+        return false
+    }
+
+    fun screenshotTarget(): Pair<String, WebView>? {
+        val id = activeId ?: return null
+        val wv = webViews[id] ?: return null
+        val url = tabStore.get(id)?.url ?: wv.url
+        if (com.victorious.browser.screenshot.ScreenshotLogic.isBlankPage(url) ||
+            com.victorious.browser.screenshot.ScreenshotLogic.isBlankPage(wv.url)
+        ) {
+            return null
+        }
+        return id to wv
+    }
+
+    fun openScreenshotChoice() {
+        if (screenshotBlockedBySecureWindow()) {
+            toast("Screenshots are blocked while the screen is protected")
+            return
+        }
+        if (screenshotTarget() == null) {
+            toast("Open a page to take a screenshot")
+            return
+        }
+        showScreenshotChoice = true
+    }
+
+    fun finishScreenshot(
+        id: String,
+        wv: WebView,
+        mode: com.victorious.browser.screenshot.ScreenshotLogic.Mode,
+        result: com.victorious.browser.screenshot.PageScreenshotCapture.Result?,
+    ) {
+        if (result == null) {
+            toast("Screenshot failed")
+            return
+        }
+        val host = hostOf(tabStore.get(id)?.url ?: wv.url.orEmpty()).orEmpty()
+        screenshotPreview = com.victorious.browser.screenshot.ScreenshotPreview(
+            bitmap = result.bitmap,
+            mode = mode,
+            host = host,
+            isPrivateTab = tabStore.get(id)?.incognito == true,
+            downscaled = result.downscaled,
+            capturedAtMs = System.currentTimeMillis(),
+        )
+    }
+
+    fun takeScreenshot(mode: com.victorious.browser.screenshot.ScreenshotLogic.Mode) {
+        showScreenshotChoice = false
+        val target = screenshotTarget()
+        if (target == null) {
+            toast("Open a page to take a screenshot")
+            return
+        }
+        val (id, wv) = target
+        if (mode == com.victorious.browser.screenshot.ScreenshotLogic.Mode.VISIBLE) {
+            finishScreenshot(id, wv, mode, com.victorious.browser.screenshot.PageScreenshotCapture.captureVisible(wv))
+            return
+        }
+        screenshotProgress = 0f
+        screenshotJob = scope.launch {
+            val result = try {
+                com.victorious.browser.screenshot.PageScreenshotCapture.captureFullPage(wv) { p -> screenshotProgress = p }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                null
+            }
+            val cancelled = screenshotJob?.isCancelled == true
+            screenshotProgress = null
+            screenshotJob = null
+            if (cancelled) {
+                result?.bitmap?.recycle()
+                toast("Screenshot cancelled")
+            } else {
+                finishScreenshot(id, wv, mode, result)
+            }
+        }
+    }
+
+    fun croppedScreenshotBytes(preview: com.victorious.browser.screenshot.ScreenshotPreview, top: Float, bottom: Float):
+        Pair<ByteArray, com.victorious.browser.screenshot.ScreenshotLogic.Format> {
+        val src = preview.bitmap
+        val range = com.victorious.browser.screenshot.ScreenshotLogic.cropRange(src.height, top, bottom)
+        val cropped = if (range.top == 0 && range.bottom == src.height) src
+        else Bitmap.createBitmap(src, 0, range.top, src.width, range.height)
+        val format = com.victorious.browser.screenshot.ScreenshotLogic.chooseFormat(cropped.width, cropped.height)
+        val bytes = com.victorious.browser.screenshot.ScreenshotSaver.encode(cropped, format)
+        if (cropped !== src) cropped.recycle()
+        return bytes to format
+    }
+
+    fun saveScreenshotToGallery(top: Float, bottom: Float) {
+        val preview = screenshotPreview ?: return
+        try {
+            val (bytes, format) = croppedScreenshotBytes(preview, top, bottom)
+            val name = com.victorious.browser.screenshot.ScreenshotLogic.fileName(preview.host, preview.capturedAtMs, preview.mode, format)
+            val loc = com.victorious.browser.screenshot.ScreenshotSaver.saveToGallery(appContext, bytes, name, format.mimeType)
+            if (loc != null) {
+                toast("Saved to $loc")
+                screenshotPreview = null
+            } else {
+                toast("Couldn't save the screenshot")
+            }
+        } catch (t: Throwable) {
+            toast("Couldn't save the screenshot")
+        }
+    }
+
+    fun shareScreenshot(top: Float, bottom: Float) {
+        val preview = screenshotPreview ?: return
+        try {
+            val (bytes, format) = croppedScreenshotBytes(preview, top, bottom)
+            val name = com.victorious.browser.screenshot.ScreenshotLogic.fileName(preview.host, preview.capturedAtMs, preview.mode, format)
+            if (com.victorious.browser.screenshot.ScreenshotSaver.share(appContext, bytes, name, format.mimeType)) {
+                screenshotPreview = null
+            } else {
+                toast("Couldn't share the screenshot")
+            }
+        } catch (t: Throwable) {
+            toast("Couldn't share the screenshot")
+        }
+    }
+
     fun runFind(q: String) {
         val wv = activeId?.let { webViews[it] } ?: return
         wv.setFindListener { active, count, done ->
@@ -1163,6 +1476,9 @@ fun TabbedBrowserScreen(
         }
     }
 
+    // Element picker: Back cancels picking.
+    BackHandler(enabled = pickerActive) { stopElementPicker() }
+
     fun applyDesktop(on: Boolean) {
         desktopUa = on
         browserPrefs.setDesktopSite(on) // persist across restarts
@@ -1202,6 +1518,18 @@ fun TabbedBrowserScreen(
             showQrScanner = true
         } else {
             Toast.makeText(appContext, "Camera permission is needed to scan QR codes", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val screenshotStoragePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val pending = screenshotPendingLegacySave
+        screenshotPendingLegacySave = null
+        if (granted && pending != null) {
+            saveScreenshotToGallery(pending.first, pending.second)
+        } else if (!granted) {
+            toast("Storage permission is needed to save to the gallery on this Android version")
         }
     }
 
@@ -1481,6 +1809,7 @@ fun TabbedBrowserScreen(
                         )
                     }
                     if (!menuRecon) {
+                        item("Search settings") { showSettingsSearch = true }
                         item("New tab") { tabStore.openTab(HOME_URL) }
                         item("New private tab") { tabStore.openTab(HOME_URL, incognito = true) }
                         item("Reopen closed tab", enabled = recentlyClosed.isNotEmpty()) { tabStore.reopenLastClosed() }
@@ -1498,12 +1827,17 @@ fun TabbedBrowserScreen(
                         item("Passwords") { showPasswords = true }
                         item("Backup & restore") { showBackupRestore = true }
                         item("Downloads") { showDownloads = true }
+                        item("Scan a file") { scanFilePicker.launch(arrayOf("*/*")) }
                         HorizontalDivider()
                         item("Find in page") { showFind = true }
                         item("Voice search") { launchVoiceSearch() }
                         item("Scan QR code") { launchQrScanner() }
                         item("Open PDF…") { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
                         item("Translate page", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) { showTranslateDialog = true }
+                        item(
+                            "Screenshot",
+                            enabled = !com.victorious.browser.screenshot.ScreenshotLogic.isBlankPage(activeTab?.url),
+                        ) { openScreenshotChoice() }
                         item("Share link") { shareUrl() }
                         item("Copy link") { copyUrl() }
                         item("Check this link", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) {
@@ -1536,6 +1870,10 @@ fun TabbedBrowserScreen(
                             activeHost?.let { h -> if (fp) privacy.removeFireproof(fireproofHosts.firstOrNull { f -> h == f || h.endsWith(".$f") } ?: h) else privacy.addFireproof(h) }
                         }
                         item("Ad blocking") { showAdblockSheet = true }
+                        item(
+                            "Hide an element",
+                            enabled = ReadingListLogic.isWebUrl(currentUrl()) && activeId?.let { webViews[it] } != null,
+                        ) { startElementPicker() }
                         if (adBlocking && activeHost != null && !AdblockSafety.isBypassedHost(activeHost)) {
                             val siteOff = adblockAllowlist.any { HostUtil.matchesSuffix(activeHost, it) }
                             item(if (siteOff) "Turn on ad blocking for this site" else "Turn off ad blocking for this site") {
@@ -1582,6 +1920,49 @@ fun TabbedBrowserScreen(
         }
 
 
+    }
+
+    /** Opens the screen or sheet a settings-search result points at. */
+    fun openSettingsSearchResult(entry: SettingsSearchEntry) {
+        settingsHighlight = entry.highlight
+        when (entry.destination) {
+            SettingsDestination.HISTORY -> showHistory = true
+            SettingsDestination.BOOKMARKS -> showBookmarks = true
+            SettingsDestination.READING_LIST -> {
+                readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true
+            }
+            SettingsDestination.PASSWORDS -> showPasswords = true
+            SettingsDestination.BACKUP_RESTORE -> showBackupRestore = true
+            SettingsDestination.DOWNLOADS -> showDownloads = true
+            SettingsDestination.FIND_IN_PAGE -> showFind = true
+            SettingsDestination.TRANSLATE -> showTranslateDialog = true
+            SettingsDestination.QUICK_SETTINGS -> showQuickSettings = true
+            SettingsDestination.FIRE -> showFire = true
+            SettingsDestination.PRIVACY_DASHBOARD -> showDashboard = true
+            SettingsDestination.ADBLOCK -> showAdblockSheet = true
+            SettingsDestination.PRIVACY_SETTINGS -> showPrivacySettings = true
+            SettingsDestination.SITE_SETTINGS -> showSiteSettings = true
+            SettingsDestination.SEARCH_ENGINE -> showEngineDialog = true
+            SettingsDestination.DOH -> showDohDialog = true
+            SettingsDestination.FLEET_TOOLS -> showTools = true
+            SettingsDestination.PROXY_HISTORY -> onOpenNetwork()
+            SettingsDestination.COOKIE_JAR -> { refreshCookies(); showCookies = true }
+            SettingsDestination.WEB_STORAGE -> { showStorage = true; refreshStorage() }
+            SettingsDestination.CONSOLE -> showConsole = true
+            SettingsDestination.CLEAR_SITE_DATA -> showClearSite = true
+            SettingsDestination.INJECT -> showInject = true
+            SettingsDestination.URL_TOOLS -> showUrlTools = true
+            SettingsDestination.LINK_PREVIEW -> previewUrl = currentUrl()
+            SettingsDestination.FLEET_PANELS -> showSwitcher = true
+            SettingsDestination.TOOL -> entry.toolId?.let { id ->
+                when (id) {
+                    "network" -> onOpenNetwork()
+                    "extensions" -> onOpenExtensions()
+                    "scripts" -> onOpenScripts()
+                    else -> onOpenTool?.invoke(id)
+                }
+            }
+        }
     }
 
     @Composable
@@ -1837,6 +2218,18 @@ fun TabbedBrowserScreen(
                     }
                 }
             }
+            if (pickerActive && elementPicker.activeTabId == activeId) {
+                ElementPickerBar(
+                    selector = pickerSelector,
+                    previewing = pickerPreviewing,
+                    onBigger = { elementPicker.bigger() },
+                    onSmaller = { elementPicker.smaller() },
+                    onPreview = { pickerPreviewing = !pickerPreviewing; elementPicker.preview() },
+                    onCancel = { stopElementPicker() },
+                    onHide = { hidePickedElement() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
     }
 
@@ -1955,6 +2348,44 @@ fun TabbedBrowserScreen(
             onOpen = { id -> onOpenTool?.invoke(id) },
             onDismiss = { showTools = false },
             onSiteSettings = { showSiteSettings = true },
+            onSearchPick = { entry -> openSettingsSearchResult(entry) },
+        )
+    }
+
+    if (showSettingsSearch) {
+        SettingsSearchSheet(
+            onPick = { entry -> showSettingsSearch = false; openSettingsSearchResult(entry) },
+            onDismiss = { showSettingsSearch = false },
+        )
+    }
+
+    if (showQuickSettings) {
+        val quickTab = activeId?.let { tabStore.get(it) }
+        val quickUrl = quickTab?.url ?: ""
+        QuickSettingsSheet(
+            state = QuickSettingsState(
+                desktopSite = desktopUa,
+                readerMode = activeId?.let { readerTabs.isActive(it) } == true,
+                readerAvailable = quickUrl.isNotBlank() && !isNewTabUrl(quickUrl) && quickTab?.incognito != true,
+                nightMode = nightMode,
+                bottomAddressBar = bottomAddressBar,
+                textZoomLabel = TextZoom.label(textZoom),
+                canZoomIn = TextZoom.canIncrease(textZoom),
+                canZoomOut = TextZoom.canDecrease(textZoom),
+                searchSuggestions = searchSuggestionsEnabled,
+                lockPrivateTabs = lockPrivateTabs,
+            ),
+            highlightId = settingsHighlight,
+            onDesktopSite = { applyDesktop(it) },
+            onReaderMode = { toggleReader() },
+            onNightMode = { nightSettings.setEnabled(it) },
+            onBottomAddressBar = { browserPrefs.setBottomAddressBar(it) },
+            onZoomIn = { applyTextZoom(TextZoom.stepUp(textZoom)) },
+            onZoomOut = { applyTextZoom(TextZoom.stepDown(textZoom)) },
+            onResetZoom = { applyTextZoom(TextZoom.DEFAULT) },
+            onSearchSuggestions = { browserPrefs.setSearchSuggestions(it) },
+            onLockPrivateTabs = { browserPrefs.setLockPrivateTabs(it) },
+            onDismiss = { showQuickSettings = false; settingsHighlight = null },
         )
     }
 
@@ -1977,6 +2408,77 @@ fun TabbedBrowserScreen(
             onDismiss = { showSwitcher = false },
             onOpenCurrent = { openPanelInTab(it, newTab = false) },
             onOpenNewTab = { openPanelInTab(it, newTab = true) },
+        )
+    }
+
+    if (showScreenshotChoice) {
+        com.victorious.browser.screenshot.ScreenshotChoiceDialog(
+            onVisible = { takeScreenshot(com.victorious.browser.screenshot.ScreenshotLogic.Mode.VISIBLE) },
+            onFullPage = { takeScreenshot(com.victorious.browser.screenshot.ScreenshotLogic.Mode.FULL_PAGE) },
+            onDismiss = { showScreenshotChoice = false },
+        )
+    }
+
+    screenshotProgress?.let { p ->
+        com.victorious.browser.screenshot.ScreenshotProgressDialog(
+            progress = p,
+            onCancel = {
+                screenshotJob?.cancel()
+                screenshotProgress = null
+            },
+        )
+    }
+
+    screenshotPreview?.let { preview ->
+        com.victorious.browser.screenshot.ScreenshotPreviewSheet(
+            preview = preview,
+            onSave = { top, bottom ->
+                screenshotPendingLegacySave = top to bottom
+                if (preview.isPrivateTab) {
+                    screenshotPrivateAction = "save"
+                } else if (
+                    com.victorious.browser.screenshot.ScreenshotSaver.needsLegacyPermission() &&
+                    ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    screenshotStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                } else {
+                    screenshotPendingLegacySave = null
+                    saveScreenshotToGallery(top, bottom)
+                }
+            },
+            onShare = { top, bottom ->
+                screenshotPendingLegacySave = top to bottom
+                if (preview.isPrivateTab) screenshotPrivateAction = "share" else {
+                    screenshotPendingLegacySave = null
+                    shareScreenshot(top, bottom)
+                }
+            },
+            onDiscard = { screenshotPreview = null },
+        )
+    }
+
+    screenshotPrivateAction?.let { action ->
+        com.victorious.browser.screenshot.PrivateScreenshotConfirmDialog(
+            action = action,
+            onConfirm = {
+                screenshotPrivateAction = null
+                val pending = screenshotPendingLegacySave
+                screenshotPendingLegacySave = null
+                if (pending != null) {
+                    if (action == "share") {
+                        shareScreenshot(pending.first, pending.second)
+                    } else if (
+                        com.victorious.browser.screenshot.ScreenshotSaver.needsLegacyPermission() &&
+                        ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        screenshotPendingLegacySave = pending
+                        screenshotStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    } else {
+                        saveScreenshotToGallery(pending.first, pending.second)
+                    }
+                }
+            },
+            onDismiss = { screenshotPrivateAction = null; screenshotPendingLegacySave = null },
         )
     }
 
@@ -2034,7 +2536,8 @@ fun TabbedBrowserScreen(
             onDeleteCredential = { passwordStore.delete(it) },
             onRemoveNeverSave = { passwordStore.removeNeverSave(it) },
             onClearNeverSave = { passwordStore.clearNeverSave() },
-            onDismiss = { showPasswords = false },
+            onDismiss = { showPasswords = false; settingsHighlight = null },
+            highlightId = settingsHighlight,
         )
     }
 
@@ -2068,6 +2571,64 @@ fun TabbedBrowserScreen(
                 }
             },
             onRemove = { r, deleteFile -> downloadStore.remove(r.downloadId, deleteFile) },
+            scanLabel = { id ->
+                @Suppress("UNUSED_EXPRESSION") scanResultsVersion
+                downloadScanner.find(com.victorious.browser.filescan.DownloadScanner.downloadKey(id))?.let {
+                    (if (it.deleted) "Deleted" else it.verdict.label) to com.victorious.browser.filescan.verdictColor(it.verdict)
+                }
+            },
+            onScan = { r ->
+                val existing = downloadScanner.find(com.victorious.browser.filescan.DownloadScanner.downloadKey(r.downloadId))
+                if (existing != null) {
+                    scanTargetDownload = r
+                    scanTargetUri = existing.fileUri?.let { android.net.Uri.parse(it) } ?: downloadScanner.downloadUri(r.downloadId)
+                    scanShown = existing
+                    scanError = null
+                    scanSheetOpen = true
+                } else {
+                    runFileScan(r, null, manual = true, showSheet = true)
+                }
+            },
+            scanHeader = {
+                com.victorious.browser.filescan.DownloadScanSettingsSection(
+                    onScanFile = { scanFilePicker.launch(arrayOf("*/*")) },
+                )
+            },
+        )
+    }
+
+    if (scanSheetOpen) {
+        com.victorious.browser.filescan.ScanResultSheet(
+            scan = scanShown,
+            scanning = scanRunning,
+            error = scanError,
+            canDelete = scanTargetUri != null,
+            onKeep = { scanSheetOpen = false },
+            onDelete = {
+                val shown = scanShown
+                val uri = scanTargetUri
+                val dl = scanTargetDownload
+                val ok = runCatching {
+                    if (dl != null) {
+                        downloadStore.remove(dl.downloadId, deleteFile = true)
+                        true
+                    } else if (uri != null) {
+                        if (uri.scheme == "file") java.io.File(uri.path ?: "").delete()
+                        else android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) ||
+                            context.contentResolver.delete(uri, null, null) > 0
+                    } else false
+                }.getOrDefault(false)
+                if (ok && shown != null) {
+                    downloadScanner.markDeleted(shown.key)
+                    scanShown = shown.copy(deleted = true)
+                    Toast.makeText(appContext, "File deleted", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(appContext, "Couldn't delete this file", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onRescanOnline = {
+                runFileScan(scanTargetDownload, if (scanTargetDownload == null) scanTargetUri else null, manual = true, showSheet = true)
+            },
         )
     }
 
@@ -2366,7 +2927,8 @@ fun TabbedBrowserScreen(
         PrivacySettingsSheet(
             settings = privacy,
             onOpenAdblock = { showPrivacySettings = false; showAdblockSheet = true },
-            onDismiss = { showPrivacySettings = false },
+            onDismiss = { showPrivacySettings = false; settingsHighlight = null },
+            highlightId = settingsHighlight,
         )
     }
     if (showAdblockSheet) {
@@ -2378,6 +2940,8 @@ fun TabbedBrowserScreen(
             sessionAdBlocked = sessionAdBlocked,
             browserPrefs = browserPrefs,
             onDismiss = { showAdblockSheet = false },
+            canHideElement = ReadingListLogic.isWebUrl(activeTab?.url) && activeId?.let { webViews[it] } != null,
+            onHideElement = { showAdblockSheet = false; startElementPicker() },
         )
     }
 

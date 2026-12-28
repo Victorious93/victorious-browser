@@ -63,6 +63,8 @@ fun AdblockSheet(
     sessionAdBlocked: Int,
     browserPrefs: BrowserPrefs,
     onDismiss: () -> Unit,
+    onHideElement: (() -> Unit)? = null,
+    canHideElement: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val manager = remember { AdblockListManager.get(ctx) }
@@ -271,6 +273,9 @@ fun AdblockSheet(
                     }
                 }
             }
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            MyRulesEditor(onHideElement = onHideElement, canHideElement = canHideElement)
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             Text(

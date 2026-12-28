@@ -232,6 +232,86 @@ Save pages to read later, even without a connection.
   can include the reading list entries (addresses, titles and read state), but
   never the saved offline copies themselves.
 
+## Screenshots
+
+⋮ → **Screenshot** takes a picture of the page.
+
+- **Visible area** captures just what is on screen. **Full page** captures the
+  whole scrollable page from top to bottom.
+- Very long pages are shrunk so the picture stays within a safe size (at most
+  20,000 pixels tall). The preview tells you when that happened.
+- While a full page is captured, a progress box shows how far it is. Tap
+  **Cancel** to stop; the page goes back to where you were.
+- After capture, a preview opens. Drag the cyan handle at the top and the
+  magenta handle at the bottom to crop, or tap **Reset crop**.
+- **Save to gallery** puts the picture in Pictures/Victorious Browser.
+  **Share** sends it to another app. **Discard** throws it away. Nothing is
+  saved until you pick Save or Share.
+- Small pictures are saved as PNG; very tall or very large ones as JPEG.
+  File names include the site and the time, for example
+  `victorious-example.com-20261227-184000-full.jpg`.
+- In a private tab the app asks "This is a private tab — save a screenshot
+  anyway?" before saving or sharing.
+- Screenshot is not available on a blank page or the new-tab page.
+- On Android 8 and 9, saving to the gallery asks for the storage permission.
+  Android 10 and newer need no permission.
+- The older **Screenshot → evidence** item (⋮ → Recon tools) still saves the
+  visible area straight into the evidence logger.
+
+## Download safety scan
+
+Check downloaded files for signs of malware.
+
+- **Automatic check.** When **Scan downloads automatically** is on (the default),
+  each download started from the browser is checked on this phone shortly after it
+  finishes, while the browser is open. This check works offline and sends nothing.
+- **Check by hand.** Open **Downloads** (⋮ menu). Each finished download shows
+  **Scan**, or its last result with **Details**. **Scan a file…** (in Downloads, or
+  ⋮ → **Scan a file**) lets you pick any file on the phone.
+- **What the phone checks:** the file's real type from its content compared with
+  its name (for example a `.pdf` that is really an Android app or a Windows
+  program), names with a hidden second extension (like `invoice.pdf.exe`), and
+  risky types such as Android apps (APK), Android code (DEX), Linux and Windows
+  programs, and scripts. ZIP-type archives are looked through without unpacking
+  them to storage, with limits so a huge or booby-trapped archive can't fill the
+  phone. For an APK it shows the package name, version, permission count with
+  sensitive permissions marked, and the signer certificate SHA-256.
+- **Online fingerprint checks** are **off** by default. When you turn them on,
+  only the file's SHA-256 fingerprint is sent, never the file itself, to
+  MalwareBazaar (abuse.ch) and, if you saved your own VirusTotal key in **Check
+  link**, to VirusTotal. MalwareBazaar needs a free abuse.ch Auth-Key from
+  auth.abuse.ch; it is the same key Check link uses for URLhaus and is stored
+  encrypted. Without a key, only the checks on the phone run. Downloads from
+  private tabs are never checked online automatically; tap **Scan** to do that.
+- **Result.** One verdict: **Clean** (nothing found, and an online check found
+  nothing against it), **Unknown** (nothing found on the phone, but nothing
+  confirms it is safe), **Suspicious**, or **Known malware**. Each reason says
+  where it came from. You can copy the SHA-256, **Keep** the file, **Delete file**,
+  or **Share hash**. If an automatic check finds a Suspicious or Known malware
+  file, a notification warns you (if notifications are allowed).
+- If the phone is offline, online checks say **Couldn't check online** and the
+  checks on the phone still work. No check can promise a file is safe.
+
+## Search settings
+
+Find any setting, screen or fleet tool quickly.
+
+- Open **⋮ → Search settings**, or open **Fleet tools** and use the **Search
+  settings** box at the top.
+- Type a few letters. Results update as you type. Everyday words work too: "ads"
+  finds **Ad blocking**, "dns" finds **Encrypted DNS**, and "backup", "password",
+  "cookie" and "proxy" find their screens.
+- The best matches come first: exact and starting title matches, then keyword
+  matches, then description matches. Capital letters and accents do not matter,
+  and one typo in a longer word is forgiven (for example "passwrod").
+- Tap a result to open it. Where possible, the setting scrolls into view and
+  pulses briefly in cyan.
+- Settings that normally live only in the ⋮ menu (Desktop site, Reader mode,
+  Night mode, Address bar position, Text size, Search suggestions and Lock
+  private tabs) open in a small **Display & page settings** sheet.
+- If nothing matches, the list says **No matching settings**.
+- Search runs on the phone only and works offline.
+
 ## Sandboxes
 
 **What it does.** Named, isolated browsing containers backed by the WebView
@@ -746,6 +826,38 @@ Userscripts).
   backup feature can include.
 
 
+### Userscript editor and starter scripts
+
+- **New script** (⋮ → Userscripts) offers starter scripts: **Blank**, **Hide elements by
+  CSS**, **Auto-click a button**, **Dark mode for a site**, **Remove sticky headers** and
+  **Log page requests to console**. Each starter uses the placeholder site
+  `example.invalid` in its `@match` line. Change it to the site you want. A new script
+  is saved turned off, and it is not saved if another script already has the same
+  `@name` and `@namespace`.
+- **Edit** on a script row opens the full-screen editor:
+  - Monospace code with line numbers. Long lines scroll sideways.
+  - Pressing Enter keeps the indent of the line above, and adds one more level after
+    `{`. **Tab** (the toolbar button or a keyboard Tab) inserts two spaces, or indents
+    every selected line.
+  - **Undo** and **Redo**.
+  - **Find** opens find and replace: previous / next match, **Replace**,
+    **Replace all**, and **Aa match case**.
+  - **Go to line** jumps to a line number.
+  - Keywords, text in quotes, comments and `@` header lines are coloured. Colouring
+    turns off for scripts over about 100 KB so typing stays smooth.
+- **Checks** shows a live check of the `==UserScript==` header with line numbers:
+  missing `@name`, no `@match` / `@include`, badly written `@match` patterns,
+  `@grant` values this app does not support, `@require` and `@resource` (not
+  supported, ignored), repeated keys, and a `@match` that still has the placeholder
+  site. Tap a line to jump to it.
+- **Test URL**: type a web address to see whether the script would run there and which
+  `@match` or `@include` rule matched, or which exclude rule blocked it. App pages,
+  files and other non-web addresses always say it would not run. The on/off switch,
+  private tabs and per-site pause are not counted.
+- **Save** keeps the script. Going back with unsaved changes asks **Save**,
+  **Discard** or **Keep editing**.
+
+
 ## Link preview, embeds & embed recon
 
 **What it does.** Everything runs on the device; there is no preview server.
@@ -865,6 +977,9 @@ Privacy features inspired by privacy-first mobile browsers, in Victorious neon. 
 - **Updates:** Lists auto-refresh at most every 4–7 days (respecting the list's `! Expires:` header) when the app opens and ad blocking is ON. Tap **Update now** to refresh manually. If an update fails, the last good copy is kept. Zero background network runs while ad blocking is OFF.
 - **Per-site allowlist & shield chip:** When ad blocking is on, a compact neon `ADS <count>` chip in the address bar shows how many subresource requests were blocked on the current page (tap it to open Ad blocking). Use **Turn off ad blocking for this site** in the menu or sheet to allowlist a site. Private tabs use the same blocking without persisting per-site stats.
 - **Fleet & navigation safety:** Top-level page navigations are never blocked by filter lists, and loopback, private LAN (RFC1918), Tailscale/Headscale mesh (`100.64.0.0/10`), single-label, `.local`, `.internal`, and `.ts.net` hosts are automatically bypassed so fleet panels keep working whether the local proxy is on or off.
+**Hide an element & My rules.** **⋮ → Hide an element** (also the **Hide an element** button in **⋮ → Ad blocking**) starts picking on the current web page. Tap something on the page: it gets a neon cyan outline and a bar at the bottom shows the rule selector for it. **Bigger** selects the surrounding element, **Smaller** goes back down, **Preview** outlines everything that selector matches, and **Cancel** (or Back) leaves without changing anything. **Hide on this site** saves a rule like `example.com##.banner` to **My rules** and hides the element right away. Picking is not available on the app's own pages or non-web pages, and ends if the page changes.
+
+**My rules** (in **⋮ → Ad blocking**) is a text box for your own Adblock Plus-style rules, one per line: block rules such as `||ads.example^`, exceptions such as `@@||example.com^`, and hide rules such as `example.com##.banner`. Lines starting with `!` are comments. While you type, it shows how many lines are valid and invalid, with the line numbers of invalid lines. Invalid lines are kept when you save but are not applied. The limit is 2,000 lines or 256 KB. My rules work whenever ad blocking is on, even if no downloaded list is enabled. Backup & restore includes My rules in the Browser settings part: Merge adds backup lines that are not already there, and Replace overwrites your rules with the backup.
 
 **Tracker list update (optional).** Privacy protections → *Tracker list update*. Enter an `https://` URL (no default is shipped, nothing is fetched until you tap *Update now*). The file is JSON, at most 512 KB:
 

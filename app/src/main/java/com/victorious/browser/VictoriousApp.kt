@@ -15,6 +15,8 @@ class VictoriousApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Full-page screenshots draw the whole document; this must run before any WebView exists.
+        com.victorious.browser.screenshot.PageScreenshotCapture.enableWholeDocumentDraw()
         // Bundled Public Suffix List; parsed lazily on first lookup, not here.
         PublicSuffixes.opener = { assets.open("psl/public_suffix_list.dat") }
         // Re-apply a previously downloaded tracker-list update, if any.
