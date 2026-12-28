@@ -147,7 +147,11 @@ import com.victorious.browser.browser.privacy.PrivacyInjector
 import com.victorious.browser.browser.privacy.PrivacySettings
 import com.victorious.browser.browser.privacy.AdblockSafety
 import com.victorious.browser.browser.privacy.AdblockSheet
+import com.victorious.browser.browser.privacy.ElementPickerBar
+import com.victorious.browser.browser.privacy.ElementPickerController
 import com.victorious.browser.browser.privacy.HostUtil
+import com.victorious.browser.browser.privacy.MyRulesLogic
+import com.victorious.browser.browser.privacy.MyRulesStore
 import com.victorious.browser.browser.privacy.PrivacySettingsSheet
 import com.victorious.browser.browser.privacy.PrivacyShieldIcon
 import com.victorious.browser.browser.privacy.PrivacyStats
@@ -330,6 +334,11 @@ fun TabbedBrowserScreen(
     var showFire by remember { mutableStateOf(false) }
     var showPrivacySettings by remember { mutableStateOf(false) }
     var showAdblockSheet by remember { mutableStateOf(false) }
+    // Element picker (tap-to-hide).
+    val elementPicker = remember { ElementPickerController(appContext) }
+    var pickerActive by remember { mutableStateOf(false) }
+    var pickerSelector by remember { mutableStateOf<String?>(null) }
+    var pickerPreviewing by remember { mutableStateOf(false) }
 
     // Reading list + offline pages.
     val readingListStore = remember { ReadingListStore.get(appContext) }
@@ -390,6 +399,17 @@ fun TabbedBrowserScreen(
     }
 
     val activeTab = tabs.firstOrNull { it.id == activeId }
+
+    // Leaving the page (navigation, reload to another address, or switching tabs) ends picking and removes the picker script.
+    val pickerWatchUrl = activeTab?.url
+    LaunchedEffect(pickerWatchUrl, activeId) {
+        if (pickerActive && (elementPicker.activeTabId != activeId || pickerWatchUrl != elementPicker.sessionUrl)) {
+            elementPicker.stop()
+            pickerActive = false
+            pickerSelector = null
+            pickerPreviewing = false
+        }
+    }
 
     // Links shared into the app (ACTION_SEND) open the preview sheet.
     LaunchedEffect(externalPreviewUrls) {
@@ -1010,6 +1030,62 @@ fun TabbedBrowserScreen(
 
     fun toast(msg: String) = Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
 
+    fun stopElementPicker() {
+        elementPicker.stop()
+        pickerActive = false
+        pickerSelector = null
+        pickerPreviewing = false
+    }
+
+    fun startElementPicker() {
+        val id = activeId
+        val wv = id?.let { webViews[it] }
+        val url = activeTab?.url
+        if (id == null || wv == null || !ReadingListLogic.isWebUrl(url) || offlineViews.containsKey(id)) {
+            toast("Hide an element works only on web pages (http or https).")
+            return
+        }
+        if (!browserPrefs.adBlocking.value) {
+            toast("Turn on ad blocking first (⋮ → Ad blocking) so hidden elements stay hidden.")
+        }
+        pickerSelector = null
+        pickerPreviewing = false
+        pickerActive = elementPicker.start(wv, id, url!!) { sel -> pickerSelector = sel }
+        if (!pickerActive) toast("Couldn't start the element picker on this page.")
+    }
+
+    fun hidePickedElement() {
+        val sel = pickerSelector ?: return
+        val url = elementPicker.sessionUrl ?: activeTab?.url
+        val host = HostUtil.hostOf(url)
+        val rule = MyRulesLogic.siteHideRule(host, sel)
+        stopElementPicker()
+        if (rule == null) {
+            toast("Couldn't make a hide rule for that element.")
+            return
+        }
+        val err = MyRulesStore.get(appContext).addRule(rule, appContext)
+        if (err != null) { toast(err); return }
+        // Re-apply cosmetic hiding on the current page right away.
+        activeId?.let { tid ->
+            webViews[tid]?.let { wv ->
+                val pageUrl = wv.url
+                if (browserPrefs.adBlocking.value && !pageUrl.isNullOrBlank() && pageUrl.startsWith("http")) {
+                    val allow = browserPrefs.adblockAllowlist.value + privacy.allowlist.value
+                    val css = com.victorious.browser.browser.privacy.AdblockEngine.matcher.cosmeticCssFor(pageUrl, allow)
+                    val quoted = org.json.JSONObject.quote(css ?: "")
+                    wv.evaluateJavascript(
+                        "(function(){var id='vb-adblock-cosmetic';var s=document.getElementById(id);" +
+                            "if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}" +
+                            "s.textContent=" + quoted + ";})();",
+                        null,
+                    )
+                }
+            }
+        }
+        toast(if (browserPrefs.adBlocking.value) "Hidden on this site. Rule added to My rules." else "Rule added to My rules. Turn on ad blocking to apply it.")
+    }
+
     /** Runs [action] if allowed; refuses internal / non-web pages and private tabs. */
     fun guardedOfflineAction(url: String?, isPrivate: Boolean, action: () -> Unit) {
         when (ReadingListLogic.guard(url, isPrivate)) {
@@ -1257,6 +1333,9 @@ fun TabbedBrowserScreen(
             id != null && webViews[id]?.canGoBack() == true -> webViews[id]?.goBack()
         }
     }
+
+    // Element picker: Back cancels picking.
+    BackHandler(enabled = pickerActive) { stopElementPicker() }
 
     fun applyDesktop(on: Boolean) {
         desktopUa = on
@@ -1632,6 +1711,10 @@ fun TabbedBrowserScreen(
                             activeHost?.let { h -> if (fp) privacy.removeFireproof(fireproofHosts.firstOrNull { f -> h == f || h.endsWith(".$f") } ?: h) else privacy.addFireproof(h) }
                         }
                         item("Ad blocking") { showAdblockSheet = true }
+                        item(
+                            "Hide an element",
+                            enabled = ReadingListLogic.isWebUrl(currentUrl()) && activeId?.let { webViews[it] } != null,
+                        ) { startElementPicker() }
                         if (adBlocking && activeHost != null && !AdblockSafety.isBypassedHost(activeHost)) {
                             val siteOff = adblockAllowlist.any { HostUtil.matchesSuffix(activeHost, it) }
                             item(if (siteOff) "Turn on ad blocking for this site" else "Turn off ad blocking for this site") {
@@ -1932,6 +2015,18 @@ fun TabbedBrowserScreen(
                         ) { Text("Turn off lock") }
                     }
                 }
+            }
+            if (pickerActive && elementPicker.activeTabId == activeId) {
+                ElementPickerBar(
+                    selector = pickerSelector,
+                    previewing = pickerPreviewing,
+                    onBigger = { elementPicker.bigger() },
+                    onSmaller = { elementPicker.smaller() },
+                    onPreview = { pickerPreviewing = !pickerPreviewing; elementPicker.preview() },
+                    onCancel = { stopElementPicker() },
+                    onHide = { hidePickedElement() },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
     }
@@ -2532,6 +2627,8 @@ fun TabbedBrowserScreen(
             sessionAdBlocked = sessionAdBlocked,
             browserPrefs = browserPrefs,
             onDismiss = { showAdblockSheet = false },
+            canHideElement = ReadingListLogic.isWebUrl(activeTab?.url) && activeId?.let { webViews[it] } != null,
+            onHideElement = { showAdblockSheet = false; startElementPicker() },
         )
     }
 
