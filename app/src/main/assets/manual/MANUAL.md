@@ -792,6 +792,38 @@ Userscripts).
   backup feature can include.
 
 
+### Userscript editor and starter scripts
+
+- **New script** (⋮ → Userscripts) offers starter scripts: **Blank**, **Hide elements by
+  CSS**, **Auto-click a button**, **Dark mode for a site**, **Remove sticky headers** and
+  **Log page requests to console**. Each starter uses the placeholder site
+  `example.invalid` in its `@match` line. Change it to the site you want. A new script
+  is saved turned off, and it is not saved if another script already has the same
+  `@name` and `@namespace`.
+- **Edit** on a script row opens the full-screen editor:
+  - Monospace code with line numbers. Long lines scroll sideways.
+  - Pressing Enter keeps the indent of the line above, and adds one more level after
+    `{`. **Tab** (the toolbar button or a keyboard Tab) inserts two spaces, or indents
+    every selected line.
+  - **Undo** and **Redo**.
+  - **Find** opens find and replace: previous / next match, **Replace**,
+    **Replace all**, and **Aa match case**.
+  - **Go to line** jumps to a line number.
+  - Keywords, text in quotes, comments and `@` header lines are coloured. Colouring
+    turns off for scripts over about 100 KB so typing stays smooth.
+- **Checks** shows a live check of the `==UserScript==` header with line numbers:
+  missing `@name`, no `@match` / `@include`, badly written `@match` patterns,
+  `@grant` values this app does not support, `@require` and `@resource` (not
+  supported, ignored), repeated keys, and a `@match` that still has the placeholder
+  site. Tap a line to jump to it.
+- **Test URL**: type a web address to see whether the script would run there and which
+  `@match` or `@include` rule matched, or which exclude rule blocked it. App pages,
+  files and other non-web addresses always say it would not run. The on/off switch,
+  private tabs and per-site pause are not counted.
+- **Save** keeps the script. Going back with unsaved changes asks **Save**,
+  **Discard** or **Keep editing**.
+
+
 ## Link preview, embeds & embed recon
 
 **What it does.** Everything runs on the device; there is no preview server.
