@@ -137,6 +137,7 @@ internal fun PasswordsSheet(
     onRemoveNeverSave: (String) -> Unit,
     onClearNeverSave: () -> Unit,
     onDismiss: () -> Unit,
+    highlightId: String? = null,
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -170,6 +171,7 @@ internal fun PasswordsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .settingsHighlight(SettingsHighlight.PASSWORDS_SAVE, highlightId)
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

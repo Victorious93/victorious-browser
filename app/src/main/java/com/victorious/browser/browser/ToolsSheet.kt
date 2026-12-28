@@ -23,6 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,6 +44,7 @@ fun ToolsSheet(
     onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
     onSiteSettings: (() -> Unit)? = null,
+    onSearchPick: ((SettingsSearchEntry) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -54,6 +59,18 @@ fun ToolsSheet(
                 TextButton(onClick = { onDismiss(); onSiteSettings() }) {
                     Text("Site settings for this page…", color = NeonCyan)
                 }
+            }
+            var settingsQuery by remember { mutableStateOf("") }
+            if (onSearchPick != null) {
+                Spacer(Modifier.height(8.dp))
+                SettingsSearchField(settingsQuery, { settingsQuery = it })
+            }
+            if (onSearchPick != null && settingsQuery.isNotBlank()) {
+                SettingsSearchResults(settingsQuery, { entry -> onDismiss(); onSearchPick(entry) })
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                    Text("Close", color = NeonMagenta)
+                }
+                return@Column
             }
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
