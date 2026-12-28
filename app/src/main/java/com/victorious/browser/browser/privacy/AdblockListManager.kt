@@ -243,7 +243,7 @@ class AdblockListManager internal constructor(
      * backup; restored custom lists download on the next update.
      *
      * Merge keeps existing custom lists and adds missing backup ones (matched by URL); Replace
-     * removes custom lists that are not in the backup. Preset flags always follow the backup.
+     * removes custom lists that are not in the backup. On Replace, preset flags follow the backup; on Merge they keep the current choice.
      */
     fun restoreSubscriptions(
         presetEnabled: Map<String, Boolean>,
@@ -251,8 +251,9 @@ class AdblockListManager internal constructor(
         replace: Boolean,
     ) {
         val current = _lists.value
+        // Merge keeps the preset on/off choices already on this phone; Replace follows the backup.
         val presets = current.filter { it.isPreset }.map { p ->
-            presetEnabled[p.id]?.let { p.copy(enabled = it) } ?: p
+            if (replace) presetEnabled[p.id]?.let { p.copy(enabled = it) } ?: p else p
         }
         val existingCustom = current.filterNot { it.isPreset }
         val backupCustom = ArrayList<AdblockListInfo>()

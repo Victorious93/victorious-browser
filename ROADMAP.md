@@ -30,6 +30,6 @@ These rounds were built after the B-list and are all on main. None has been test
 | ✅ done | Built-in PDF viewer, privacy-guarded page translation, DNS-over-HTTPS | #69 |
 | ✅ done | Opt-in ad & tracker blocking from filter lists downloaded on the phone at runtime | #76 |
 
-In progress (being built separately, not on main yet): userscripts improvements, offline reading with a reading list, and backup and restore.
+Userscripts improvements, offline reading with a reading list, and backup and restore are done.
 
 Still open: B7 (phone test pass) and B8 (first signed release, only when the owner asks).
