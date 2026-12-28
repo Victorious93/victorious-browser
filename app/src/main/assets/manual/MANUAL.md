@@ -115,7 +115,9 @@ not restored; each tab loads its last URL fresh.
   list addresses and the per-site ad-block allowlist — not the downloaded filter
   lists themselves), **Fleet panels**, **Site permissions & fireproof sites**, and
   **User scripts** (including the userscript extensions from the Extensions
-  manager). **Browsing history** is optional and unticked by default.
+  manager), and **Reading list** (the saved page addresses, titles and read
+  state — not the offline copies of pages). **Browsing history** is optional
+  and unticked by default.
   **Saved passwords** is unticked by default; including it asks
   for your fingerprint or screen lock first, and is refused if the phone has no
   screen lock. Choose a passphrase of at least 8 characters and type it twice,
@@ -129,13 +131,15 @@ not restored; each tab loads its last URL fresh.
 - **Restore.** Switch to **Restore**, tap **Choose backup file**, and enter the
   passphrase. The app shows how many items each part holds. For each part choose
   **Merge** (keep what you have and add what is new, skipping duplicates) or
-  **Replace** (remove what you have first), then tap **Restore selected**. If a
+  **Replace** (remove what you have first), then tap **Restore selected**. For
+  **Browser settings**, Merge keeps the settings already on this phone,
+  including which built-in ad-block lists are on, and only adds custom filter
+  list addresses that are missing; Replace uses the settings from the backup. If a
   restore fails part-way, the previous data is put back. A wrong passphrase, a
   damaged file, or a backup made by a newer app version is reported clearly and
   nothing is changed.
 - The backup format is versioned and holds optional parts, so later features
-  (for example a reading list) can be added; older app versions skip parts they
-  do not know.
+  can be added; older app versions skip parts they do not know.
 - **Live search suggestions (opt-in).** Off by default so keystrokes are never
   sent to a search engine without your choice. Turn it on in **⋮ → Search
   suggestions: off / on** or inside **⋮ → Search engine**. Even when enabled,
@@ -196,6 +200,37 @@ captures for local analysis.
 **Safety.** The Inject tool deliberately does not sanitize HTML — it is for
 testing how your own pages handle untrusted markup. User scripts are scoped to
 host patterns. Reader output is sanitized before re-rendering.
+
+## Reading list & offline pages
+
+Save pages to read later, even without a connection.
+
+- **Save for offline** (⋮ menu) saves the page you are on to this phone. It keeps
+  the full page and, when the page has an article, a plain text copy made with
+  the same extraction as reader mode. One page's copy can be up to 25 MB; bigger
+  pages are not saved. Saving a page also puts it on the reading list.
+- **Add to reading list** (⋮ menu, or long-press a link) saves the page address
+  and title for later. Turn on **Also save an offline copy when adding** in the
+  reading list to also keep an offline copy of the current page.
+- **Reading list** (⋮ menu, or the **Reading list** chip on the new-tab page)
+  shows your saved pages. Use **Unread**, **Read** and **All** to filter, and the
+  search box to find a page. Tap a page to open it (the offline copy if there is
+  one, otherwise online). The **⋮** on each page offers **Open online**,
+  **Open offline copy**, **Mark as read** / **Mark as unread**, **Share** and
+  **Delete**.
+- An offline copy opens in a new tab with an **Offline copy** chip next to the
+  address bar. JavaScript is turned off while you view it. Following a link to a
+  web page leaves the offline copy and loads that page normally.
+- The bottom of the reading list shows how much space offline copies use, and
+  **Delete all offline copies** removes them. The list entries stay.
+  **Delete all** removes the whole reading list and its offline copies, after
+  asking you to confirm.
+- The app's own pages (such as the new-tab page) and pages that are not normal
+  web pages can't be saved. Saving and adding to the reading list are also
+  turned off in private tabs, so private browsing leaves nothing saved.
+- The reading list and offline copies stay on this phone. **Backup & restore**
+  can include the reading list entries (addresses, titles and read state), but
+  never the saved offline copies themselves.
 
 ## Sandboxes
 

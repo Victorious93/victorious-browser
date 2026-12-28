@@ -9,6 +9,7 @@ import com.victorious.browser.browser.DohProvider
 import com.victorious.browser.browser.NightModeSettings
 import com.victorious.browser.browser.PageTranslateLogic
 import com.victorious.browser.browser.PasswordStore
+import com.victorious.browser.browser.ReadingListStore
 import com.victorious.browser.browser.SearchEngine
 import com.victorious.browser.browser.SitePermissionStore
 import com.victorious.browser.browser.TextZoom
@@ -93,6 +94,10 @@ class BackupRepository(context: Context) {
                 userscriptExtensionsJson = ExtensionStore.get(app).exportJson(),
             )
         }
+        if (BackupSection.READING_LIST in sections) {
+            // Entries only: the saved offline page files (MHTML) are never backed up.
+            p = p.copy(readingList = ReadingListStore.get(app).backupEntries())
+        }
         if (BackupSection.HISTORY in sections) {
             p = p.copy(history = HistoryStore.get(app).entries.value)
         }
@@ -145,7 +150,9 @@ class BackupRepository(context: Context) {
             }
             BackupSection.SETTINGS -> {
                 if (p.settings == null && p.adblockLists == null) return null
-                applySettings(p.settings.orEmpty())
+                // Merge keeps every setting already on this phone (the label says "keep mine");
+                // Replace uses the backup's settings.
+                if (replace) applySettings(p.settings.orEmpty())
                 p.adblockLists?.let { al ->
                     AdblockListManager.get(app).restoreSubscriptions(al.presetEnabled, al.custom, replace)
                 }
@@ -190,6 +197,11 @@ class BackupRepository(context: Context) {
                     added += ExtensionStore.get(app).restoreBackup(json, replace)
                 }
                 return SectionRestoreResult(section, mode, added, skipped)
+            }
+            BackupSection.READING_LIST -> {
+                val incoming = p.readingList ?: return null
+                val added = ReadingListStore.get(app).restoreBackup(incoming, replace)
+                return SectionRestoreResult(section, mode, added, (incoming.size - added).coerceAtLeast(0).takeIf { !replace } ?: 0)
             }
             BackupSection.HISTORY -> {
                 val incoming = p.history ?: return null
