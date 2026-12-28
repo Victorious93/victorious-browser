@@ -14,6 +14,7 @@ import com.victorious.browser.browser.SearchEngine
 import com.victorious.browser.browser.SitePermissionStore
 import com.victorious.browser.browser.TextZoom
 import com.victorious.browser.browser.privacy.AdblockListManager
+import com.victorious.browser.browser.privacy.MyRulesStore
 import com.victorious.browser.browser.privacy.PrivacySettings
 import com.victorious.browser.panels.PanelStore
 import com.victorious.browser.userscript.UserScriptStore
@@ -77,6 +78,7 @@ class BackupRepository(context: Context) {
                     presetEnabled = lists.filter { it.isPreset }.associate { it.id to it.enabled },
                     custom = lists.filterNot { it.isPreset }.map { Triple(it.name, it.url, it.enabled) },
                 ),
+                adblockMyRules = MyRulesStore.get(app).current(),
             )
         }
         if (BackupSection.FLEET_PANELS in sections) {
@@ -149,14 +151,20 @@ class BackupRepository(context: Context) {
                 return SectionRestoreResult(section, mode, out.added, out.skippedDuplicates)
             }
             BackupSection.SETTINGS -> {
-                if (p.settings == null && p.adblockLists == null) return null
+                if (p.settings == null && p.adblockLists == null && p.adblockMyRules == null) return null
                 // Merge keeps every setting already on this phone (the label says "keep mine");
                 // Replace uses the backup's settings.
                 if (replace) applySettings(p.settings.orEmpty())
                 p.adblockLists?.let { al ->
                     AdblockListManager.get(app).restoreSubscriptions(al.presetEnabled, al.custom, replace)
                 }
-                val n = (p.settings?.size ?: 0) + (p.adblockLists?.custom?.size ?: 0)
+                // My rules: Merge appends backup lines not already present; Replace overwrites.
+                // A backup without My rules (older file) never clears the rules on this phone.
+                var myAdded = 0
+                p.adblockMyRules?.let { incoming ->
+                    myAdded = MyRulesStore.get(app).restoreBackup(incoming, replace, app)
+                }
+                val n = (p.settings?.size ?: 0) + (p.adblockLists?.custom?.size ?: 0) + myAdded
                 return SectionRestoreResult(section, mode, n, 0)
             }
             BackupSection.FLEET_PANELS -> {
