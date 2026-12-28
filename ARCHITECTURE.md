@@ -42,6 +42,7 @@ FleetBridgeService (bridge/)  ← droidcommand-AI controller, Messenger IPC, EXT
 | `lookup/` | Lookup and reverse lookup for phone, address, email, IP and domain (#59) |
 | `evidence/`, `export/` | Evidence logger and report; fleet export to clipboard, intent or HTTP sink |
 | `wireguard/`, `headscale/` | WireGuard tunnel (GoBackend) and Headscale API client |
+| `victorlinux/` | VictorLinux PC pairing: address rules, Keystore-wrapped key, per-connection pinned TLS (`PinnedTrustManager`), `GET /victor/companion` and the status states |
 | `help/`, `home/`, `ui/` | In-app manual, new-tab page, theme and shared UI |
 
 ## 3. Surfaces that reach outside the app
@@ -50,7 +51,7 @@ FleetBridgeService (bridge/)  ← droidcommand-AI controller, Messenger IPC, EXT
 - **Launcher and links:** `MainActivity` is exported for MAIN, http/https VIEW and text/plain SEND.
 - **Fleet bridge:** `FleetBridgeService` is exported (action `com.victorious.browser.action.BRIDGE`). Each call is checked by `Message.sendingUid` → package → signing-certificate allowlist, and external control is off by default. Ops include `capabilities.get`, `remote.command`, `macro.step`/`macro.run`, `node.status.get`, `config.export`/`config.import`, `browser.open_url`, `browser.panel.list`/`open`, `browser.proxy.set`/`status`, `browser.recon.summary`, `browser.tab.list`, `browser.page.read`/`navigate`/`scroll`/`back`, and owner-confirmed `browser.page.click`/`type`/`submit`. Additive blocker/sandbox ops: `browser.blocker.status`/`set` (the Privacy protections tracker & ad blocker; `set` takes `enabled:bool`, no confirmation, like `browser.proxy.set`), `browser.sandbox.list`, `browser.sandbox.open` (`sandboxId`, optional http(s) `url`, default `https://example.com`), and owner-confirmed `browser.sandbox.delete` (`sandboxId`, `confirmId?`; deletes the sandbox with its cookies and storage through the same `PageActionGate` Approve/Reject prompt, 120 s TTL, single use, bound to that sandbox). Sandbox list/open/delete hide the default profile and the internal `incognito` and `embed-viewer` profiles. The new ops reject unknown parameters with `invalid_parameters`; unknown sandbox ids return `not_found`. See `bridge/SandboxBridgeAccess.kt`.
 - **Proxy:** LittleProxy binds `127.0.0.1` with `withAllowLocalOnly(true)`; the WebView is pointed at it through `androidx.webkit.ProxyController`.
-- **Outbound:** OSINT lookups, URL shortener, virus-scan backends (only when a key is set), Headscale API, Metasploit RPC, HTTP fleet export (plain http only to private, loopback or mesh hosts per `EndpointSecurity`).
+- **Outbound:** OSINT lookups, URL shortener, virus-scan backends (only when a key is set), Headscale API, the saved VictorLinux PC (`GET /victor/companion` only, to the exact saved origin, pinned TLS, no proxy, no redirects), Metasploit RPC, HTTP fleet export (plain http only to private, loopback or mesh hosts per `EndpointSecurity`).
 - **VPN:** WireGuard through `com.wireguard.android:tunnel`. [Likely] its VpnService comes from the library's merged manifest, since this app's manifest declares none.
 
 ## 4. Trust and the inspection CA

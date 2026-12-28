@@ -1,6 +1,8 @@
 # VictorLinux PC integration plan
 
-**Status: planning only.** This document describes how Victorious Browser should talk to a VictorLinux PC. It is not a promise that the feature exists, and it is not permission to write feature code.
+**Status: steps 1 and 2 built (2026-12-27).** Victorious approved building it ("Build it", 2026-12-27). The Add PC form, Keystore storage, pinned TLS client and Check PC status card are in `app/src/main/java/com/victorious/browser/victorlinux/`. Chat (step 3) and the fleet bridge (step 4) are not built. Choices made for the open questions in §11: model changed means the running file name changed; plain http only with the owner's "Trusted private link" tick; one PC; `pc.id` of `unknown` is an unsupported report; `/victor/health` is used only to read the certificate before pinning; pasted fingerprints may have colons, spaces or a `SHA256:` label; 403 counts as bad key. The text below is the original plan.
+
+~~Status: planning only.~~ This document describes how Victorious Browser should talk to a VictorLinux PC.
 
 Implementation waits for Victorious's explicit approval in the browser agent's own chat. This pull request must not be merged as a substitute for that approval, and no Add-PC form, status card, chat client, TLS pin, or Fleet-bridge hook should be added until that yes is given.
 

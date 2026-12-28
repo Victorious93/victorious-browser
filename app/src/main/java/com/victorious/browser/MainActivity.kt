@@ -229,6 +229,7 @@ internal sealed class AppDestination {
     data object Headscale : AppDestination()
     data object LinkCheck : AppDestination()
     data object Lookup : AppDestination()
+    data object VictorLinux : AppDestination()
 }
 
 @Composable
@@ -533,6 +534,10 @@ fun VictoriousBrowserApp(
                     destination = AppDestination.Browser
                 },
             )
+            AppDestination.VictorLinux -> com.victorious.browser.victorlinux.VictorLinuxPcScreen(
+                modifier = pad,
+                onBack = { backFromTool() },
+            )
             AppDestination.LinkCheck -> com.victorious.browser.linkcheck.LinkCheckScreen(
                 modifier = pad,
                 onBack = { backFromTool() },
@@ -575,6 +580,7 @@ internal fun toolDestination(id: String): AppDestination = when (id) {
     "headscale" -> AppDestination.Headscale
     "linkcheck" -> AppDestination.LinkCheck
     "lookup" -> AppDestination.Lookup
+    "victorlinux" -> AppDestination.VictorLinux
     else -> AppDestination.Browser
 }
 
