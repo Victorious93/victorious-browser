@@ -104,10 +104,31 @@ computer tests. Tick each box that works, and write down anything that fails.
 - [ ] Fleet export sends to a receiver on the home network; plain http to a public host is refused.
 - [ ] Help opens the manual and search works.
 
-## Coming soon (not in this build yet)
-- [ ] Userscripts improvements — coming
-- [ ] Offline reading and reading list — coming
-- [ ] Backup and restore — coming
+## Userscripts
+- [ ] ⋮ → Userscripts opens the userscripts manager.
+- [ ] On a fresh install, the starter scripts are listed and start turned off.
+- [ ] Add script: paste a script, save it, and it is listed but starts turned off.
+- [ ] Import a script from an https link, and load one from a file. An http link is refused with a message.
+- [ ] Edit a script, turn it on and off, and delete it.
+- [ ] Turn a script on and open a matching site: the script runs, and the menu shows how many userscripts are running on this site.
+- [ ] In a private tab, scripts do not run unless you allowed them there.
+
+## Offline pages and reading list
+- [ ] ⋮ → Save for offline saves the current page and shows a "Saved for offline" message.
+- [ ] ⋮ → Add to reading list, and long-press a link → Add to reading list, both add the page.
+- [ ] ⋮ → Reading list: Unread and Read filters and search work.
+- [ ] Open a saved offline copy from the reading list: it opens in a tab marked "Offline copy", even with the network off.
+- [ ] The reading list shows how much storage offline copies use. Delete all offline copies removes the copies but keeps the list entries.
+- [ ] A private tab cannot save a page for offline or add it to the reading list.
+- [ ] A page bigger than 25 MB shows a "too big" message instead of being saved.
+
+## Backup and restore
+- [ ] ⋮ → Backup & restore → Back up: choose sections, set a passphrase, and save a .vbbackup file.
+- [ ] Browsing history and saved passwords are not ticked by default. Ticking saved passwords asks for your fingerprint or screen lock.
+- [ ] Restore: open the .vbbackup file and enter the passphrase. A preview shows what is inside.
+- [ ] A wrong passphrase shows an error and changes nothing.
+- [ ] For each section, choose Merge (keep mine, add new) or Replace, then restore, and check the result.
+- [ ] The reading list and userscripts come back from a backup that included them.
 
 ## Done
 - [ ] Every box above is ticked or marked as skipped on purpose, and problems are written down.
