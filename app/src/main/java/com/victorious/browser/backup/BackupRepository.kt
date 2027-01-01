@@ -41,7 +41,7 @@ class BackupRepository(context: Context) {
         var p = BackupPayload()
         if (BackupSection.BOOKMARKS in sections) {
             p = p.copy(
-                bookmarks = BookmarkStore.get(app).bookmarks.value.map { BackupBookmark(it.url, it.title) },
+                bookmarks = BookmarkStore.get(app).bookmarks.value.map { BackupBookmark(it.url, it.title, favorite = it.favorite) },
             )
         }
         if (BackupSection.SETTINGS in sections) {

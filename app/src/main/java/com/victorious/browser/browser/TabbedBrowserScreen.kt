@@ -37,6 +37,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.victorious.browser.linkembed.FullscreenSession
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,6 +107,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.viewinterop.AndroidView
 import com.victorious.browser.inject.InjectionDialog
 import com.victorious.browser.reader.ReaderModeController
@@ -138,7 +142,6 @@ import com.victorious.browser.sandbox.SandboxManager
 import java.net.URI
 import com.victorious.browser.browser.privacy.Bangs
 import com.victorious.browser.browser.privacy.FireBurner
-import com.victorious.browser.browser.privacy.FireIcon
 import com.victorious.browser.browser.privacy.FireOptions
 import com.victorious.browser.browser.privacy.FireScope
 import com.victorious.browser.browser.privacy.FireSheet
@@ -243,6 +246,8 @@ fun TabbedBrowserScreen(
     var showFillPicker by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var showHomeShare by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var findMatches by remember { mutableStateOf(0) }
@@ -1561,6 +1566,7 @@ fun TabbedBrowserScreen(
         }
     }
     LaunchedEffect(isPrivateTabLocked, activeId) {
+        showHomeShare = false
         if (isPrivateTabLocked) {
             triggerPrivateUnlock()
         }
@@ -1583,15 +1589,6 @@ fun TabbedBrowserScreen(
                 .padding(horizontal = 8.dp, vertical = if (bottomAddressBar) 4.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = { showTools = true })
-                    .padding(4.dp),
-            ) {
-                com.victorious.browser.ui.components.BrandRing(size = 30.dp, strokeWidth = 3.dp, glow = false)
-            }
-            Spacer(Modifier.width(6.dp))
             OutlinedTextField(
                 value = if (isPrivateTabLocked) "Private tab (locked)" else urlBarText,
                 onValueChange = { if (!isPrivateTabLocked) urlBarText = it },
@@ -1634,19 +1631,20 @@ fun TabbedBrowserScreen(
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NeonCyan,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     cursorColor = NeonMagenta,
-                    focusedLabelColor = NeonCyan,
                 ),
-                label = { Text("Search ${searchEngine.label} or enter address") },
+                placeholder = {
+                    Text("Search or enter address", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { if (!isPrivateTabLocked) navigateTo(urlBarText) }),
             )
-            Spacer(Modifier.width(8.dp))
-            com.victorious.browser.ui.components.NeonButton(
-                "Go",
-                onClick = { if (!isPrivateTabLocked) navigateTo(urlBarText) },
-            )
+            if (!isPrivateTabLocked && urlBarText.isNotBlank()) {
+                TextButton(onClick = { navigateTo(urlBarText) }) { Text("Go") }
+            }
         }
     }
 
@@ -1692,65 +1690,68 @@ fun TabbedBrowserScreen(
 
     @Composable
     fun NavControlsRow() {
-        // Nav controls: back / forward / reload-or-stop, recon chips, bookmark star, ⋮.
         val activeLoadingNow = activeId?.let { loadingMap[it] } == true
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NavButton("◀", enabled = activeTab?.canGoBack == true) {
-                activeId?.let { webViews[it]?.goBack() }
-            }
-            NavButton("▶", enabled = activeTab?.canGoForward == true) {
-                activeId?.let { webViews[it]?.goForward() }
-            }
-            if (activeLoadingNow) {
-                NavButton("✕", enabled = true) { activeId?.let { webViews[it]?.stopLoading() } }
-            } else {
-                NavButton("↻", enabled = activeId != null) { activeId?.let { webViews[it]?.reload() } }
-            }
-            // Honest recon chips: only what we actually know.
-            if (proxyOn) {
-                ReconChip("PROXY", NeonMagenta) { onOpenNetwork() }
-            }
-            val curUrl = activeTab?.url.orEmpty()
-            val cert = activeId?.let { certs[it] }
-            val tls = tlsHint(curUrl, cert?.issuedBy?.cName, proxyOn)
-            if (tls != null) {
-                ReconChip(tls.label, if (tls.warn) NeonMagenta else NeonCyan) {
-                    showSiteSettings = true
+        // Contextual indicators scroll separately so the main controls stay reachable.
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Honest recon chips: only what we actually know.
+                if (proxyOn) {
+                    ReconChip("PROXY", NeonMagenta) { onOpenNetwork() }
                 }
-            } else if (!isNewTabUrl(curUrl) && curUrl.isNotBlank()) {
-                ReconChip("SITE", NeonCyan) { showSiteSettings = true }
+                val curUrl = activeTab?.url.orEmpty()
+                val cert = activeId?.let { certs[it] }
+                val tls = tlsHint(curUrl, cert?.issuedBy?.cName, proxyOn)
+                if (tls != null) {
+                    ReconChip(tls.label, if (tls.warn) NeonMagenta else NeonCyan) {
+                        showSiteSettings = true
+                    }
+                } else if (!isNewTabUrl(curUrl) && curUrl.isNotBlank()) {
+                    ReconChip("SITE", NeonCyan) { showSiteSettings = true }
+                }
+                popupBlockedHost?.let { _ ->
+                    ReconChip("Pop-up blocked", NeonMagenta) { showPopupBlockedDialog = true }
+                }
+                val jsErrors = activeId?.let { ConsoleLog.errorCount(consoleLogs[it].orEmpty()) } ?: 0
+                if (jsErrors > 0) {
+                    ReconChip("JS $jsErrors", NeonMagenta) { showConsole = true }
+                }
+                if (activeTab?.incognito == true) {
+                    ReconChip("PRIVATE", NeonMagenta) { }
+                }
+                @Suppress("UNUSED_EXPRESSION") offlineViewVersion
+                if (activeId != null && offlineViews.containsKey(activeId)) {
+                    ReconChip("Offline copy", NeonCyan) { readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true }
+                }
+                // Compact neon ad-block shield chip showing blocked requests on the current page.
+                val pageAdBlocked = activeId?.let { privacyPages[it]?.adBlockedCount } ?: 0
+                val activeChipHost = activeTab?.url?.let { runCatching { URI(it).host?.lowercase() }.getOrNull() }
+                val adSiteAllowed = activeChipHost != null && adblockAllowlist.any { HostUtil.matchesSuffix(activeChipHost, it) }
+                if (adBlocking || pageAdBlocked > 0) {
+                    val chipLabel = if (adSiteAllowed) "ADS OFF" else "ADS $pageAdBlocked"
+                    ReconChip(chipLabel, if (pageAdBlocked > 0) NeonMagenta else NeonCyan) { showAdblockSheet = true }
+                }
             }
-            popupBlockedHost?.let { _ ->
-                ReconChip("Pop-up blocked", NeonMagenta) { showPopupBlockedDialog = true }
-            }
-            val jsErrors = activeId?.let { ConsoleLog.errorCount(consoleLogs[it].orEmpty()) } ?: 0
-            if (jsErrors > 0) {
-                ReconChip("JS $jsErrors", NeonMagenta) { showConsole = true }
-            }
-            if (activeTab?.incognito == true) {
-                ReconChip("PRIVATE", NeonMagenta) { }
-            }
-            @Suppress("UNUSED_EXPRESSION") offlineViewVersion
-            if (activeId != null && offlineViews.containsKey(activeId)) {
-                ReconChip("Offline copy", NeonCyan) { readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true }
-            }
-            Spacer(Modifier.weight(1f))
-
-            // Compact neon ad-block shield chip showing blocked requests on the current page.
-            val pageAdBlocked = activeId?.let { privacyPages[it]?.adBlockedCount } ?: 0
-            val activeChipHost = activeTab?.url?.let { runCatching { URI(it).host?.lowercase() }.getOrNull() }
-            val adSiteAllowed = activeChipHost != null && adblockAllowlist.any { HostUtil.matchesSuffix(activeChipHost, it) }
-            if (adBlocking || pageAdBlocked > 0) {
-                val chipLabel = if (adSiteAllowed) "ADS OFF" else "ADS $pageAdBlocked"
-                ReconChip(chipLabel, if (pageAdBlocked > 0) NeonMagenta else NeonCyan) { showAdblockSheet = true }
-            }
-
-            // Privacy Dashboard shield + Fire button (brand-drawn glyphs).
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NavButton("◀", enabled = activeTab?.canGoBack == true) {
+                    activeId?.let { webViews[it]?.goBack() }
+                }
+                NavButton("▶", enabled = activeTab?.canGoForward == true) {
+                    activeId?.let { webViews[it]?.goForward() }
+                }
+                if (activeLoadingNow) {
+                    NavButton("✕", enabled = true) { activeId?.let { webViews[it]?.stopLoading() } }
+                } else {
+                    NavButton("↻", enabled = activeId != null) { activeId?.let { webViews[it]?.reload() } }
+                }
+            // Privacy Dashboard shield; Fire remains available in More.
             val pageBlocked = activeId?.let { privacyPages[it]?.totalBlockedCount } ?: 0
             IconButton(onClick = { showDashboard = true }) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1765,12 +1766,10 @@ fun TabbedBrowserScreen(
                     }
                 }
             }
-            IconButton(onClick = { showFire = true }) { FireIcon() }
-
             val bmUrl = activeTab?.url ?: ""
             val isBookmarked = bmUrl.isNotBlank() && bookmarks.any { it.url == bmUrl }
-            IconButton(
-                enabled = bmUrl.isNotBlank(),
+            if (!isNewTabUrl(bmUrl)) IconButton(
+                enabled = bmUrl.isNotBlank() && !isPrivateTabLocked,
                 onClick = {
                     val now = bookmarkStore.toggle(bmUrl, activeTab?.title ?: "")
                     Toast.makeText(appContext, if (now) "Bookmarked" else "Bookmark removed", Toast.LENGTH_SHORT).show()
@@ -1819,7 +1818,8 @@ fun TabbedBrowserScreen(
                         item("Tabs (${tabs.size})…") { showTabSwitcher = true }
                         HorizontalDivider()
                         item("History") { showHistory = true }
-                        item("Bookmarks") { showBookmarks = true }
+                        item("Bookmarks") { favoritesOnly = false; showBookmarks = true }
+                        item("Favorites") { favoritesOnly = true; showBookmarks = true }
                         item("Reading list") { readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true }
                         val canSavePage = !ReadingListLogic.isInternalPage(currentUrl()) && activeTab?.incognito != true
                         item("Add to reading list", enabled = canSavePage) { addCurrentToReadingList() }
@@ -1838,7 +1838,7 @@ fun TabbedBrowserScreen(
                             "Screenshot",
                             enabled = !com.victorious.browser.screenshot.ScreenshotLogic.isBlankPage(activeTab?.url),
                         ) { openScreenshotChoice() }
-                        item("Share link") { shareUrl() }
+                        item("Share link", enabled = !isNewTabUrl(activeTab?.url) && !isPrivateTabLocked) { shareUrl() }
                         item("Copy link") { copyUrl() }
                         item("Check this link", enabled = !isNewTabUrl(currentUrl()) && currentUrl().isNotBlank()) {
                             com.victorious.browser.linkcheck.LinkCheckHandoff.request(currentUrl(), activeTab?.incognito == true)
@@ -1917,9 +1917,8 @@ fun TabbedBrowserScreen(
                     }
                 }
             }
+            }
         }
-
-
     }
 
     /** Opens the screen or sheet a settings-search result points at. */
@@ -1927,7 +1926,9 @@ fun TabbedBrowserScreen(
         settingsHighlight = entry.highlight
         when (entry.destination) {
             SettingsDestination.HISTORY -> showHistory = true
-            SettingsDestination.BOOKMARKS -> showBookmarks = true
+            SettingsDestination.BOOKMARKS -> { favoritesOnly = false; showBookmarks = true }
+            SettingsDestination.FAVORITES -> { favoritesOnly = true; showBookmarks = true }
+            SettingsDestination.SHARE_SAVED -> if (!isPrivateTabLocked) { showHomeShare = true }
             SettingsDestination.READING_LIST -> {
                 readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true
             }
@@ -2129,10 +2130,15 @@ fun TabbedBrowserScreen(
             if (!isPrivateTabLocked && isNewTabUrl(activeTab?.url)) {
                 NewTabPage(
                     isPrivate = activeTab?.incognito == true,
-                    onOpenTool = { id -> onOpenTool?.invoke(id) },
                     onShowAllTools = { showTools = true },
                     modifier = Modifier.fillMaxSize(),
+                    onOpenBookmarks = { favoritesOnly = false; showBookmarks = true },
+                    onOpenFavorites = { favoritesOnly = true; showBookmarks = true },
+                    onOpenHistory = { showHistory = true },
+                    onOpenDownloads = { showDownloads = true },
                     onOpenReadingList = { readingStorageBytes = readingListStore.offlineStorageBytes(); showReadingList = true },
+                    onShare = { showHomeShare = true },
+                    searchEngineLabel = searchEngine.label,
                 )
             }
             // Renderer-crash recovery: keep the tab, offer Reload.
@@ -2317,12 +2323,12 @@ fun TabbedBrowserScreen(
         if (!bottomAddressBar) {
             AddressBarRow()
             SuggestionsBar()
-            NavControlsRow()
             FindInPageBar()
             LoadingProgressBar()
             AntiPhishBannerSection()
             PasswordBannersSection()
             WebViewPane(Modifier.fillMaxWidth().weight(1f))
+            NavControlsRow()
         } else {
             AntiPhishBannerSection()
             PasswordBannersSection()
@@ -2517,6 +2523,19 @@ fun TabbedBrowserScreen(
             onOpenNewTab = { bm -> showBookmarks = false; doOpenUrl(bm.url, newTab = true) },
             onRemove = { bm -> bookmarkStore.remove(bm.url) },
             onImportBookmarks = { candidates -> bookmarkStore.importBookmarks(candidates) },
+            favoritesOnly = favoritesOnly,
+            onToggleFavorite = { bm -> bookmarkStore.toggleFavorite(bm.url) },
+        )
+    }
+
+    if (showHomeShare && !isPrivateTabLocked) {
+        SavedLinkShareSheet(
+            bookmarks = bookmarks,
+            onDismiss = { showHomeShare = false },
+            onShare = { bm ->
+                showHomeShare = false
+                if (isShareableBookmarkUrl(bm.url)) shareText(bm.url)
+            },
         )
     }
 
@@ -3408,20 +3427,22 @@ private fun FleetPanelSwitcherSheet(
 
 @Composable
 private fun NavButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        colors = ButtonDefaults.textButtonColors(
-            contentColor = NeonCyan,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-        ),
-    ) {
-        Text(label, style = MaterialTheme.typography.titleMedium)
+    val description = when (label) {
+        "◀" -> "Back"
+        "▶" -> "Forward"
+        "✕" -> "Stop loading"
+        else -> "Reload"
+    }
+    IconButton(onClick = onClick, enabled = enabled) {
+        Text(label, style = MaterialTheme.typography.titleMedium,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description })
     }
 }
 
 /** Tab label: page title if known, else the host, else the raw URL. */
 internal fun tabLabel(tab: BrowserTab): String {
+    if (isNewTabUrl(tab.url)) return "New tab"
     if (tab.title.isNotBlank()) return tab.title
     return hostOf(tab.url) ?: tab.url.ifBlank { "New tab" }
 }

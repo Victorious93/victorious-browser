@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A saved page. Identity is the URL (adding an existing URL is a no-op). */
-data class Bookmark(val url: String, val title: String)
+data class Bookmark(val url: String, val title: String, val favorite: Boolean = false)
 
 /**
  * Persisted browser bookmarks. SharedPreferences + JSON, same singleton pattern
@@ -33,6 +33,15 @@ class BookmarkStore private constructor(context: Context) {
     fun remove(url: String) {
         _bookmarks.value = _bookmarks.value.filterNot { it.url == url }
         persist()
+    }
+
+    /** Pin or unpin an existing saved page without duplicating it. */
+    fun toggleFavorite(url: String) {
+        val next = _bookmarks.value.map { if (it.url == url) it.copy(favorite = !it.favorite) else it }
+        if (next != _bookmarks.value) {
+            _bookmarks.value = next
+            persist()
+        }
     }
 
     /** Add if absent, remove if present; returns the new bookmarked state. */
@@ -104,7 +113,7 @@ internal fun mergeImportedBookmarks(
 
 internal fun encodeBookmarks(list: List<Bookmark>): String {
     val arr = JSONArray()
-    list.forEach { arr.put(JSONObject().put("url", it.url).put("title", it.title)) }
+    list.forEach { arr.put(JSONObject().put("url", it.url).put("title", it.title).put("favorite", it.favorite)) }
     return arr.toString()
 }
 
@@ -116,10 +125,15 @@ internal fun decodeBookmarks(raw: String?): List<Bookmark> {
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val url = o.optString("url")
-                if (url.isNotBlank()) add(Bookmark(url, o.optString("title", url)))
+                if (url.isNotBlank()) add(Bookmark(url, o.optString("title", url), o.optBoolean("favorite", false)))
             }
         }
     } catch (_: Exception) {
         emptyList()
     }
 }
+
+/** Home has no current web page: only offer a valid, credential-free saved URL. */
+internal fun isShareableBookmarkUrl(url: String): Boolean =
+    BookmarkHtmlCodec.normalizeWebUrl(url) != null &&
+        runCatching { java.net.URI(url.trim()).rawUserInfo == null }.getOrDefault(false)

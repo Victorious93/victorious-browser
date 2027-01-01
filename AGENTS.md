@@ -48,6 +48,8 @@ Handoff: when a ChatGPT draft needs hardening, tests, or review, add it as a Cla
 
 ### Open tasks (from the previous AGENTS.md)
 
+- Browser-first homepage redesign: supplied artwork, compact omnibox, bottom controls, bookmarks/favorites and explicit saved-link sharing; Android CI and phone-width verification pending. DuckDuckGo remains the default. Fleet Guide handoff: new-tab shortcuts, pin/unpin in Bookmarks and single-link Android share; existing tools remain under Fleet tools.
+
 Concrete work an agent can pick up. Re-check the default branch, open pull requests, and these sources before starting, because another agent may already be on the item.
 
 - No open issue is filed. Read `ROADMAP.md`, `README.md` and the open pull requests, then pick the next unfinished item recorded there and name it in your pull request.
@@ -74,6 +76,8 @@ Keep this section current: check off or remove items when they ship, and add new
 ## Changelog
 
 Running dated log. Newest at top. Add an entry every time a feature ships, new code lands, or a PR merges.
+
+- 2026-12-31 — Victorious: proposed the browser-first native homepage redesign based on owner feedback. Privileged tools remain in their existing workspace; no new capability or permission. Favorite state is additive to the saved bookmark and encrypted backup formats. Focused JVM bookmark tests passed, Android CI and phone acceptance still pending.
 
 - 2026-12-28 — Claude: BouncyCastle (`bcprov-jdk18on` and `bcpkix-jdk18on`) was raised from 1.81.1 to 1.87 to clear a high-severity advisory the new security scan reported (fixed in 1.85). Build checked in CI only, not tried on a phone.
 - 2026-12-27 — Victorious: added page screenshots (⋮ → Screenshot → Visible area / Full page). Full page draws the whole document in tiles after WebView.enableSlowWholeDocumentDraw() in Application.onCreate, checks the result against the real bottom of the page, and falls back to scroll-and-stitch; capped at 20,000 px tall and 32 MP with downscaling; progress dialog with Cancel; preview sheet with draggable top/bottom crop handles; Save to gallery via MediaStore Images in Pictures/Victorious Browser (legacy public Pictures on API 26–28 with runtime storage permission), Share through a FileProvider, Discard; PNG for small captures, JPEG for tall or large ones; file name victorious-<host>-<timestamp>-<full|visible>; private tabs confirm before save or share; never auto-saves; disabled on blank / new-tab pages; refuses when the window has FLAG_SECURE. New androidx FileProvider only exposes cache/screenshots.

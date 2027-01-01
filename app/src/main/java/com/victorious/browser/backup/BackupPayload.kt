@@ -38,7 +38,7 @@ enum class BackupSection(val key: String, val label: String, val defaultSelected
 }
 
 /** One bookmark; [folder] is kept for bookmark folders (empty = top level). */
-data class BackupBookmark(val url: String, val title: String, val folder: String = "")
+data class BackupBookmark(val url: String, val title: String, val folder: String = "", val favorite: Boolean = false)
 
 /** Ad-block list subscriptions (never the downloaded list contents). */
 data class BackupAdblockLists(
@@ -167,6 +167,7 @@ object BackupPayloadCodec {
             list.forEach { b ->
                 val o = JSONObject().put("url", b.url).put("title", b.title)
                 if (b.folder.isNotEmpty()) o.put("folder", b.folder)
+                if (b.favorite) o.put("favorite", true)
                 arr.put(o)
             }
             sections.put(BackupSection.BOOKMARKS.key, JSONObject().put("items", arr))
@@ -296,7 +297,7 @@ object BackupPayloadCodec {
                     val o = arr.optJSONObject(i) ?: continue
                     val url = o.optString("url").trim()
                     if (BookmarkHtmlCodec.normalizeWebUrl(url) == null) continue
-                    add(BackupBookmark(url, o.optString("title").ifBlank { url }, o.optString("folder")))
+                    add(BackupBookmark(url, o.optString("title").ifBlank { url }, o.optString("folder"), o.optBoolean("favorite", false)))
                 }
             }
         }
@@ -490,7 +491,7 @@ object BackupMerge {
         for (b in incoming) {
             val key = BookmarkHtmlCodec.normalizeWebUrl(b.url) ?: continue
             if (!seen.add(key)) { dup++; continue }
-            out.add(Bookmark(b.url.trim(), b.title.ifBlank { b.url.trim() }))
+            out.add(Bookmark(b.url.trim(), b.title.ifBlank { b.url.trim() }, b.favorite))
         }
         return MergeOutcome(out, out.size - base.size, dup)
     }

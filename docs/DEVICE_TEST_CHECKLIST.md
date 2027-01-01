@@ -12,14 +12,18 @@ computer tests. Tick each box that works, and write down anything that fails.
 - [ ] The app installs and opens. A later test build should install over this one without uninstalling.
 
 ## Basics
-- [ ] The app opens straight into the browser, with the dark neon look and the ring logo.
+- [ ] The app opens straight into the browser, with the dark navy look and the supplied Victorious artwork.
 - [ ] Open an https page and an http page. Back, Forward, Reload/Stop work.
 - [ ] Open several tabs, switch between them with the tab-count square, close tabs, and use Reopen closed tab and Close other tabs.
 - [ ] Open a private tab (magenta P / PRIVATE badge). It does not show up in History.
 - [ ] Close the app fully and reopen it. Normal tabs come back; private tabs do not.
+- [ ] On a narrow phone and with large text, search remains one line, scrolling home tiles stay reachable, and the bottom toolbar stays usable; status indicators scroll separately.
+- [ ] Home Bookmarks, Favorites, History, Downloads and Reading list open their own sections; Fleet tools still opens the existing tool catalog.
+- [ ] Pin a synthetic saved link via Bookmarks → Favorite; it appears in Favorites after restart. Unfavorite removes the pin without removing the bookmark. Back up and restore bookmarks; existing links and pin state survive.
+- [ ] Home Share displays a list of saved web links; choose one, inspect Android’s chooser, then cancel. No link is shared without selection. Blank home never shares the internal URL.
 - [ ] Bookmarks, History, Downloads and Find in page work.
 - [ ] Long-press a link: the link menu appears (Open, New tab, Copy, Share, Check link, and so on).
-- [ ] Change the search engine (⋮ → Search engine) and search from the address bar.
+- [ ] Fresh install defaults to DuckDuckGo. Then change the search engine (⋮ → Search engine) and search from the address bar.
 - [ ] Night mode, Reader mode, Desktop site and Zoom work.
 - [ ] Tap a file upload button on a site: the file picker opens.
 - [ ] Play a video fullscreen; leave the app and Picture-in-Picture works.

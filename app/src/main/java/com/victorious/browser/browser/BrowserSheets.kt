@@ -547,6 +547,8 @@ internal fun BookmarksSheet(
     onOpenNewTab: (Bookmark) -> Unit,
     onRemove: (Bookmark) -> Unit,
     onImportBookmarks: (List<Bookmark>) -> BookmarkImportResult = { BookmarkImportResult(0, 0) },
+    favoritesOnly: Boolean = false,
+    onToggleFavorite: (Bookmark) -> Unit = {},
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -590,9 +592,12 @@ internal fun BookmarksSheet(
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SheetTitle("Bookmarks")
-                Spacer(Modifier.weight(1f))
+            Text(
+                if (favoritesOnly) "Favorites" else "Bookmarks",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!favoritesOnly) Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { importLauncher.launch(arrayOf("text/html", "application/xhtml+xml", "text/plain", "*/*")) }) {
                     Text("Import HTML", color = NeonCyan)
                 }
@@ -612,13 +617,19 @@ internal fun BookmarksSheet(
                 )
             }
             Spacer(Modifier.height(4.dp))
-            OutlinedTextField(query, { query = it }, label = { Text("Search bookmarks") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            val filtered = bookmarks.filter {
+            OutlinedTextField(query, { query = it }, label = { Text(if (favoritesOnly) "Search favorites" else "Search bookmarks") },
+                singleLine = true, modifier = Modifier.fillMaxWidth())
+            val visible = if (favoritesOnly) bookmarks.filter { it.favorite } else bookmarks
+            val filtered = visible.filter {
                 query.isBlank() || it.url.contains(query, true) || it.title.contains(query, true)
             }
             if (filtered.isEmpty()) {
                 Text(
-                    if (bookmarks.isEmpty()) "No bookmarks yet. Tap the ★ in the toolbar to save the current page." else "No matches.",
+                    when {
+                        favoritesOnly && visible.isEmpty() -> "No favorites yet. Open Bookmarks and tap Favorite on a saved page."
+                        visible.isEmpty() -> "No bookmarks yet. Tap the ★ in the toolbar to save the current page."
+                        else -> "No matches."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -626,10 +637,57 @@ internal fun BookmarksSheet(
             }
             LazyColumn(Modifier.heightIn(max = 480.dp)) {
                 items(filtered, key = { it.url }) { bm ->
-                    UrlRow(bm.title, bm.url, null, onClick = { onOpen(bm) }) {
-                        TextButton(onClick = { onOpenNewTab(bm) }) { Text("New tab", color = NeonCyan) }
-                        TextButton(onClick = { onRemove(bm) }) { Text("Remove", color = NeonMagenta) }
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().clickable { onOpen(bm) }.padding(vertical = 6.dp)) {
+                            Text(bm.title.ifBlank { bm.url }, style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(bm.url, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { onToggleFavorite(bm) }) {
+                                Text(if (bm.favorite) "Unfavorite" else "Favorite")
+                            }
+                            TextButton(onClick = { onOpenNewTab(bm) }) { Text("New tab") }
+                            if (!favoritesOnly) TextButton(onClick = { onRemove(bm) }) {
+                                Text("Remove", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        HorizontalDivider()
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Only a deliberately selected web bookmark is handed to Android's share chooser. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SavedLinkShareSheet(
+    bookmarks: List<Bookmark>,
+    onDismiss: () -> Unit,
+    onShare: (Bookmark) -> Unit,
+) {
+    val links = bookmarks.filter { isShareableBookmarkUrl(it.url) }
+    var query by remember { mutableStateOf("") }
+    val filtered = links.filter { it.title.contains(query, true) || it.url.contains(query, true) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text("Share a saved link", style = MaterialTheme.typography.titleLarge)
+            Text("Choose one bookmark. Android will ask where to share it.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(query, { query = it }, label = { Text("Search saved links") },
+                singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            if (filtered.isEmpty()) Text(if (links.isEmpty()) "Save a page as a bookmark first." else "No matches.")
+            LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                items(filtered, key = { it.url }) { bm ->
+                    Column(Modifier.fillMaxWidth().clickable { onShare(bm) }.padding(vertical = 12.dp)) {
+                        Text(bm.title.ifBlank { bm.url }, style = MaterialTheme.typography.titleMedium)
+                        Text(bm.url, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider()
                 }
             }
         }

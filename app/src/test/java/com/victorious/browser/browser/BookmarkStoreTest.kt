@@ -16,6 +16,24 @@ class BookmarkStoreTest {
     }
 
     @Test
+    fun favoritesSurviveLocalStorageAndLegacyEntriesStayUnpinned() {
+        val raw = """[{"url":"https://one.example/","title":"One","favorite":true},{"url":"https://two.example/","title":"Two"}]"""
+        val restored = org.json.JSONArray(encodeBookmarks(decodeBookmarks(raw)))
+        assertTrue(restored.getJSONObject(0).optBoolean("favorite"))
+        assertTrue(!restored.getJSONObject(1).optBoolean("favorite"))
+    }
+
+    @Test
+    fun shareOnlyOffersWebLinksWithoutEmbeddedCredentials() {
+        assertTrue(isShareableBookmarkUrl("https://example.com/page"))
+        assertTrue(isShareableBookmarkUrl("http://example.org"))
+        assertTrue(!isShareableBookmarkUrl("victorious://newtab"))
+        assertTrue(!isShareableBookmarkUrl("javascript:alert(1)"))
+        assertTrue(!isShareableBookmarkUrl("https://user:secret@example.com/"))
+        assertTrue(!isShareableBookmarkUrl("https://"))
+    }
+
+    @Test
     fun emptyAndNullDecodeToEmpty() {
         assertTrue(decodeBookmarks(null).isEmpty())
         assertTrue(decodeBookmarks("").isEmpty())
