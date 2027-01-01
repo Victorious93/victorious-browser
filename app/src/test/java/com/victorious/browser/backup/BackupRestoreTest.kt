@@ -31,7 +31,7 @@ class BackupRestoreTest {
         createdAt = 1_700_000_000_000L,
         bookmarks = listOf(
             BackupBookmark("https://example.com/", "Example"),
-            BackupBookmark("https://kotlinlang.org/", "Kotlin", folder = "Dev"),
+            BackupBookmark("https://kotlinlang.org/", "Kotlin", folder = "Dev", favorite = true),
         ),
         settings = linkedMapOf(
             BackupSettingKeys.SEARCH_ENGINE to "BRAVE",
@@ -93,6 +93,15 @@ class BackupRestoreTest {
         assertEquals(sample().passwords, back.passwords)
         assertEquals(sample().neverSaveOrigins, back.neverSaveOrigins)
         assertEquals(BackupSection.entries.toSet(), back.presentSections())
+    }
+
+    @Test
+    fun favorites_restore_with_saved_pages_and_merge_preserves_existing_choice() {
+        val incoming = listOf(BackupBookmark("https://example.com/", "Example", favorite = true))
+        val existing = listOf(Bookmark("https://example.com/", "Mine", favorite = false))
+        assertEquals(existing, BackupMerge.bookmarks(existing, incoming, RestoreMode.MERGE).result)
+        val replaced = BackupMerge.bookmarks(existing, incoming, RestoreMode.REPLACE)
+        assertEquals(listOf(Bookmark("https://example.com/", "Example", favorite = true)), replaced.result)
     }
 
     @Test

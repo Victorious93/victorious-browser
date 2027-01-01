@@ -33,3 +33,7 @@ These rounds were built after the B-list and are all on main. None has been test
 Userscripts improvements, offline reading with a reading list, and backup and restore are done.
 
 Still open: B7 (phone test pass) and B8 (first signed release, only when the owner asks).
+
+## Browser-first interface refresh (2026-12-31)
+
+- [ ] B9 — Native homepage redesign with the supplied Victorious artwork; compact one-line address field, bottom toolbar and separate scrolling status indicators; direct Bookmarks, Favorites, History, Downloads, Reading list and Share. Favorites are explicit bookmark pins, preserve legacy data and encrypted backups. Homepage sharing requires choosing a valid saved web link; never sends automatically. DuckDuckGo remains the fresh-install default. Keep the existing tools sheet, private-tab policy, and optional settings unchanged. Android build/unit CI and phone-width/large-font acceptance pending.

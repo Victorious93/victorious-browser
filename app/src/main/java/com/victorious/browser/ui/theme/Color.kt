@@ -11,11 +11,11 @@ val NeonMagenta = Color(0xFFFF2BD6) // fleet brand magenta
 val NeonViolet = Color(0xFF8A5BFF) // mid-gradient blend, used for focus/links
 
 // Charcoal base ramp (darkest → elevated)
-val CharcoalBase = Color(0xFF0C0D10)
-val Charcoal = Color(0xFF121317)
-val CharcoalElevated = Color(0xFF191B20)
-val CharcoalHigh = Color(0xFF23262D)
-val CharcoalLine = Color(0xFF2E323B)
+val CharcoalBase = Color(0xFF080C16)
+val Charcoal = Color(0xFF0B0F1A)
+val CharcoalElevated = Color(0xFF151C2A)
+val CharcoalHigh = Color(0xFF1B2433)
+val CharcoalLine = Color(0xFF2A3445)
 
 // Foreground
 val OnDark = Color(0xFFE7E9EE)
